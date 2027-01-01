@@ -932,10 +932,13 @@ def _exact_body_box_mm(body):
     return box if all(box[i] <= box[i + 3] for i in range(3)) else None
 
 
-def extract_entity_records(swModel, overall_box_mm, diagnostics=None):
+def extract_entity_records(swModel, overall_box_mm, diagnostics=None, bodies=None, body_read=None):
     """读取 SolidWorks 当前可见的物理 Body，仅记录几何，不猜零件语义。"""
     info = diagnostics if diagnostics is not None else {}
-    bodies = get_part_bodies(swModel, info)
+    if bodies is None:
+        bodies = get_part_bodies(swModel, info)
+    elif body_read:
+        info.update(body_read)
     info["invalid_boxes"] = []
     records = []
     log_progress(f"准备读取 {len(bodies)} 个当前可见体的几何极值...")
@@ -1085,25 +1088,47 @@ def build_logical_entities(entity_records, overall_box_mm):
     对本工具而言，如果两个 Body 拼接后外包络连续且没有尺寸台阶，合并正是期望行为。
     """
     groups = []
-    for r in entity_records:
+    for group_id, r in enumerate(entity_records):
         groups.append({
+            "_id": group_id,
             "box": list(r["box"]),
             "members": list(r.get("member_entity_indices", [r["entity_index"]])),
             "names": [r.get("name", "")],
             "merge_history": [],
         })
 
+    def pair_key(first, second):
+        return (first, second) if first < second else (second, first)
+
+    def merge_record(index, group):
+        return _make_geom_record(index, "", group["box"], overall_box_mm,
+                                 group["members"], "logical_temp")
+
+    # Geometry attributes and qualifying pairs stay valid until a group joins a
+    # merge. Only the merged group's pairs need to be evaluated again.
+    records_by_id = {g["_id"]: merge_record(pos, g) for pos, g in enumerate(groups)}
+    candidates = {}
+    for i in range(len(groups)):
+        first_id = groups[i]["_id"]
+        for j in range(i + 1, len(groups)):
+            second_id = groups[j]["_id"]
+            info = _logical_merge_test(records_by_id[first_id], records_by_id[second_id],
+                                       overall_box_mm)
+            if info is not None:
+                candidates[pair_key(first_id, second_id)] = info
+
     max_passes = max(1, int(CONFIG["LOGICAL_MERGE_MAX_PASSES"]))
     total_merges = 0
+    next_group_id = len(groups)
     for pass_no in range(max_passes):
         best_pair = None
         best_info = None
         # 每次找全局最可信的一对合并，然后重新搜索，避免顺序强烈影响结果。
         for i in range(len(groups)):
-            ga = _make_geom_record(i, "", groups[i]["box"], overall_box_mm, groups[i]["members"], "logical_temp")
+            first_id = groups[i]["_id"]
             for j in range(i + 1, len(groups)):
-                gb = _make_geom_record(j, "", groups[j]["box"], overall_box_mm, groups[j]["members"], "logical_temp")
-                info = _logical_merge_test(ga, gb, overall_box_mm)
+                second_id = groups[j]["_id"]
+                info = candidates.get(pair_key(first_id, second_id))
                 if info is None:
                     continue
                 if best_info is None or info["score"] > best_info["score"]:
@@ -1115,7 +1140,11 @@ def build_logical_entities(entity_records, overall_box_mm):
 
         i, j = best_pair
         a, b = groups[i], groups[j]
+        first_id, second_id = a["_id"], b["_id"]
+        merged_id = next_group_id
+        next_group_id += 1
         new_group = {
+            "_id": merged_id,
             "box": _union_box(a["box"], b["box"]),
             "members": sorted(set(a["members"]) | set(b["members"])),
             "names": list(a["names"]) + list(b["names"]),
@@ -1127,6 +1156,27 @@ def build_logical_entities(entity_records, overall_box_mm):
         }
         groups[i] = new_group
         groups.pop(j)
+        candidates = {
+            key: info for key, info in candidates.items()
+            if first_id not in key and second_id not in key
+        }
+        records_by_id.pop(first_id)
+        records_by_id.pop(second_id)
+        merged_record = merge_record(i, new_group)
+        records_by_id[merged_id] = merged_record
+        for pos, other in enumerate(groups):
+            other_id = other["_id"]
+            if other_id == merged_id:
+                continue
+            # Keep the original (earlier group, later group) argument order.
+            if pos < i:
+                info = _logical_merge_test(records_by_id[other_id], merged_record,
+                                           overall_box_mm)
+            else:
+                info = _logical_merge_test(merged_record, records_by_id[other_id],
+                                           overall_box_mm)
+            if info is not None:
+                candidates[pair_key(merged_id, other_id)] = info
         total_merges += 1
 
     logical = []
@@ -2009,7 +2059,7 @@ def build_orthogonal_envelope_grid(axis_analysis, logical_entities, overall_box_
     return axis_bounds, cells, sorted(contributor_ids)
 
 
-def _build_entity_event_envelope(physical_entities, overall_box_mm):
+def _build_entity_event_envelope(physical_entities, overall_box_mm, timings=None):
 
     if not physical_entities:
         axis_analysis = {}
@@ -2052,15 +2102,22 @@ def _build_entity_event_envelope(physical_entities, overall_box_mm):
         attribution = {}
         by_axis = {a: [] for a in AXES}
     else:
+        started = timings.clock() if timings is not None else None
         logical_entities = build_logical_entities(physical_entities, overall_box_mm)
+        if timings is not None:
+            timings.add_ms("logical_merge", (timings.clock() - started) * 1000.0)
 
         # V7 核心：先识别 Core，再做特征轴归属。
+        started = timings.clock() if timings is not None else None
         core_record, core_debug = detect_core_envelope(logical_entities, overall_box_mm)
         attribution, by_axis = attribute_feature_axes(
             logical_entities, core_record, core_debug, overall_box_mm
         )
+        if timings is not None:
+            timings.add_ms("core_attribution", (timings.clock() - started) * 1000.0)
 
         axis_analysis = {}
+        started = timings.clock() if timings is not None else None
         all_analysis_records = {core_record["entity_index"]: core_record}
         for axis in AXES:
             records = build_axis_analysis_records(
@@ -2073,6 +2130,8 @@ def _build_entity_event_envelope(physical_entities, overall_box_mm):
             data["analysis_entity_indices"] = [r["entity_index"] for r in records]
             data["attributed_feature_entity_indices"] = list(by_axis.get(axis, []))
             axis_analysis[axis] = data
+        if timings is not None:
+            timings.add_ms("axis_analysis", (timings.clock() - started) * 1000.0)
 
         forced = str(CONFIG.get("PRIMARY_DISPLAY_AXIS", "AUTO")).upper()
         primary = forced if forced in AXES else max(AXES, key=lambda a: axis_analysis[a]["score"])
@@ -2084,9 +2143,12 @@ def _build_entity_event_envelope(physical_entities, overall_box_mm):
         envelope_records.extend(
             r for r in logical_entities if r["entity_index"] in feature_union
         )
+        started = timings.clock() if timings is not None else None
         grid_bounds, grid_cells, contributor_ids = build_orthogonal_envelope_grid(
             axis_analysis, envelope_records, overall_box_mm
         )
+        if timings is not None:
+            timings.add_ms("envelope_grid", (timings.clock() - started) * 1000.0)
 
     for axis in AXES:
         data = axis_analysis[axis]
@@ -2144,7 +2206,8 @@ def _extent_coverage(boxes, overall_box_mm):
             "matches": union is not None and all(d["matches"] for d in differences.values())}
 
 
-def extract_entity_event_envelope(swModel, overall_box_mm, physical_entities=None, body_read=None):
+def extract_entity_event_envelope(swModel, overall_box_mm, physical_entities=None, body_read=None,
+                                  timings=None):
     body_read = body_read if body_read is not None else {}
     records = (extract_entity_records(swModel, overall_box_mm, body_read)
                if physical_entities is None else physical_entities)
@@ -2157,13 +2220,13 @@ def extract_entity_event_envelope(swModel, overall_box_mm, physical_entities=Non
     elif not input_coverage["matches"]:
         reason = "input_extent_mismatch"
 
-    data = _build_entity_event_envelope([] if reason else records, overall_box_mm)
+    data = _build_entity_event_envelope([] if reason else records, overall_box_mm, timings)
     candidate_coverage = None
     if not reason:
         candidate_coverage = _extent_coverage([c["box"] for c in data["grid_cells"]], overall_box_mm)
         if data.get("grid_fallback") or not candidate_coverage["matches"]:
             reason = "grid_no_occupied_cells" if data.get("grid_fallback") else "simplified_extent_mismatch"
-            data = _build_entity_event_envelope([], overall_box_mm)
+            data = _build_entity_event_envelope([], overall_box_mm, timings)
 
     # 回退也保留真正读到的几何，便于下一轮定位；不把整体盒称为特征识别成功。
     data.update({"entity_records": records, "entity_count": len(records), "body_count": len(records),
@@ -2178,10 +2241,12 @@ def extract_entity_event_envelope(swModel, overall_box_mm, physical_entities=Non
     return data
 
 
-def extract_feature_envelope(swModel, overall_box_mm, physical_entities=None, body_read=None):
+def extract_feature_envelope(swModel, overall_box_mm, physical_entities=None, body_read=None,
+                             timings=None):
     """V7 主入口：可见 Body -> Logical Entity -> Core -> 特征轴归属 -> 外包络验证。"""
     log_progress("开始正式版包络分析：精确极值 + 核心特征归属 + 范围校验...")
-    data = extract_entity_event_envelope(swModel, overall_box_mm, physical_entities, body_read)
+    data = extract_entity_event_envelope(swModel, overall_box_mm, physical_entities, body_read,
+                                         timings)
     core = data.get("core_debug", {})
     log_progress(
         f"V7 分析完成：可见 Body {data.get('entity_count', 0)}，"
@@ -3128,17 +3193,46 @@ def _detect_model_bbox_for_overlay(img):
     )
 
 
-def collect_view_projection_bounds(bodies, view_matrix):
+def collect_view_projection_bounds(bodies, view_matrix, extreme_cache=None, entity_records=None):
     """用全部可见几何在屏幕横/纵方向的极值作配准基准，避免等轴测盒角虚大。"""
     if not bodies or not view_matrix or len(view_matrix) < 9:
         return None
     horizontal = [view_matrix[i] for i in (0, 3, 6)]
     vertical = [view_matrix[i] for i in (1, 4, 7)]
+    boxes = None
+    if (entity_records is not None and len(entity_records) == len(bodies)
+            and all(r.get("box_source") == "extreme_points" for r in entity_records)):
+        boxes = [r["box"] for r in entity_records]
     values = [[], [], [], []]
-    for body in bodies:
+    for body_index, body in enumerate(bodies):
         for index, (axis, sign) in enumerate(((horizontal,-1), (vertical,-1),
                                              (horizontal,1), (vertical,1))):
-            point = _get_extreme_point_mm(body, [sign * v for v in axis])
+            # Axis-aligned standard views reuse the exact box already read from
+            # the same Body. Rotated views still ask SolidWorks for silhouette
+            # extrema, with repeated directions shared across views.
+            axis_index = None
+            if boxes is not None:
+                nonzero = [i for i, value in enumerate(axis) if abs(value) > 1e-9]
+                if (len(nonzero) == 1 and abs(abs(axis[nonzero[0]]) - 1.0) <= 1e-9
+                        and sum(abs(v) for i, v in enumerate(axis) if i != nonzero[0]) <= 1e-9):
+                    axis_index = nonzero[0]
+            if axis_index is not None:
+                coefficient = axis[axis_index]
+                box = boxes[body_index]
+                coordinate = box[axis_index + (3 if sign * coefficient > 0 else 0)]
+                values[index].append(coefficient * coordinate)
+                continue
+
+            direction = [sign * v for v in axis]
+            key = None
+            if extreme_cache is not None:
+                key = (id(body), tuple(round(v, 9) for v in direction))
+            if key is not None and key in extreme_cache:
+                point = extreme_cache[key]
+            else:
+                point = _get_extreme_point_mm(body, direction)
+                if key is not None:
+                    extreme_cache[key] = point
             if point is None:
                 return None
             values[index].append(sum(p * v for p, v in zip(point, axis)))
@@ -3357,14 +3451,14 @@ def get_overall_box_mm(swModel, doc_type):
     return m_box_to_mm(raw)
 
 
-def prepare_model_geometry(swModel, doc_type):
+def prepare_model_geometry(swModel, doc_type, bodies=None, body_read=None):
     """只在全部可见体极值读取成功时，以相同几何集合计算整体尺寸。"""
     document_box = get_overall_box_mm(swModel, doc_type)
     if not document_box:
         return None, [], {}
     diagnostics = {"document_approximate_box_mm": document_box,
                    "overall_box_source": "document_approximate_box"}
-    records = extract_entity_records(swModel, document_box, diagnostics)
+    records = extract_entity_records(swModel, document_box, diagnostics, bodies, body_read)
     overall = document_box
     if (doc_type == 1 and records and not diagnostics.get("errors")
             and not diagnostics.get("invalid_boxes")
@@ -3477,44 +3571,58 @@ def create_debug_json(path, title, overall_box_mm, feature_data):
 
 def extract_model_data(source=None, note=""):
     import sw_snapshot as snapshots
+    from sw_timing import TimingRecorder
+    timer = TimingRecorder()
     folder = None
     metadata = {}
     temp_files = []
     try:
-        swApp = connect_solidworks()
-        swModel = swApp.ActiveDoc
+        with timer.measure("connect"):
+            swApp = connect_solidworks()
+            swModel = swApp.ActiveDoc
 
         if swModel is None:
-            print(json.dumps({"status": "error", "msg": "没有打开的模型。"}, ensure_ascii=False))
+            print(json.dumps({"status": "error", "msg": "没有打开的模型。",
+                              "timings": timer.report()}, ensure_ascii=False))
             return
 
-        title = str(com_get(swModel, "GetTitle", "Untitled") or "Untitled")
-        doc_type = int(com_get(swModel, "GetType", 0) or 0)
-        working_directory = com_get(swApp, "GetCurrentWorkingDirectory", "")
-        state = snapshots.capture(swModel, title, doc_type, source, note,
-                                  working_directory=working_directory)
-        folder, filename, metadata = snapshots.start(state, os.path.dirname(os.path.abspath(__file__)))
+        with timer.measure("state_capture"):
+            title = str(com_get(swModel, "GetTitle", "Untitled") or "Untitled")
+            doc_type = int(com_get(swModel, "GetType", 0) or 0)
+            working_directory = com_get(swApp, "GetCurrentWorkingDirectory", "")
+            state = snapshots.capture(swModel, title, doc_type, source, note,
+                                      working_directory=working_directory)
+        with timer.measure("output_setup"):
+            folder, filename, metadata = snapshots.start(
+                state, os.path.dirname(os.path.abspath(__file__)))
         output_dir = debug_dir = str(folder / "debug")
         if metadata["output_fallback"]:
             print(f"输出目录回退至 {folder}，原因 {metadata['output_fallback']}", file=sys.stderr)
 
         # 尽量统一白色背景等显示设置；失败不影响主流程。
-        try:
-            swApp.SetUserPreferenceIntegerValue(89, 2)
-            swApp.SetUserPreferenceIntegerValue(3, 16777215)
-        except Exception:
-            pass
+        with timer.measure("display_preferences"):
+            try:
+                swApp.SetUserPreferenceIntegerValue(89, 2)
+                swApp.SetUserPreferenceIntegerValue(3, 16777215)
+            except Exception:
+                pass
 
         # 质量 / 体积
         mass_g, volume_mm3 = 0.0, 0.0
-        try:
-            massProp = swModel.Extension.CreateMassProperty()
-            mass_g = round(safe_float(com_get(massProp, "Mass", 0.0)) * 1000.0, 2)
-            volume_mm3 = round(safe_float(com_get(massProp, "Volume", 0.0)) * 1e9, 2)
-        except Exception:
-            pass
+        with timer.measure("mass_properties"):
+            try:
+                massProp = swModel.Extension.CreateMassProperty()
+                mass_g = round(safe_float(com_get(massProp, "Mass", 0.0)) * 1000.0, 2)
+                volume_mm3 = round(safe_float(com_get(massProp, "Volume", 0.0)) * 1e9, 2)
+            except Exception:
+                pass
 
-        overall_box_mm, geometry_records, geometry_read = prepare_model_geometry(swModel, doc_type)
+        projection_read = {}
+        with timer.measure("projection_body_read"):
+            projection_bodies = get_part_bodies(swModel, projection_read)
+        with timer.measure("geometry_read"):
+            overall_box_mm, geometry_records, geometry_read = prepare_model_geometry(
+                swModel, doc_type, bodies=projection_bodies, body_read=projection_read)
         state["geometry_source"] = geometry_read.get("overall_box_source")
         state["geometry_errors"] = geometry_read.get("errors", [])
         state["invalid_boxes"] = geometry_read.get("invalid_boxes", [])
@@ -3530,15 +3638,18 @@ def extract_model_data(source=None, note=""):
         # --------------------------------------------------------
         # 1) 特征包络提取
         # --------------------------------------------------------
-        feature_data = extract_feature_envelope(swModel, overall_box_mm, geometry_records, geometry_read)
+        with timer.measure("feature_envelope"):
+            feature_data = extract_feature_envelope(
+                swModel, overall_box_mm, geometry_records, geometry_read, timings=timer)
         log_progress(f"V8 包络分析完成，模式：{feature_data.get('envelope_mode')}，主显示轴：{feature_data.get('primary_display_axis')}，可见 Body：{feature_data.get('entity_count', 0)}。")
 
         debug_json_path = os.path.join(debug_dir, "feature_debug.json")
         if CONFIG["SAVE_DEBUG_JSON"]:
-            try:
-                create_debug_json(debug_json_path, title, overall_box_mm, feature_data)
-            except Exception:
-                debug_json_path = ""
+            with timer.measure("debug_initial_write"):
+                try:
+                    create_debug_json(debug_json_path, title, overall_box_mm, feature_data)
+                except Exception:
+                    debug_json_path = ""
         else:
             debug_json_path = ""
 
@@ -3561,43 +3672,52 @@ def extract_model_data(source=None, note=""):
         # 不会因此重新执行 V7.4 包络提取，也不会读取 Face。
         view_matrices = {}
         view_projection_bounds = {}
-        projection_read = {}
-        projection_bodies = get_part_bodies(swModel, projection_read)
+        if projection_read.get("errors"):
+            retry_read = {}
+            with timer.measure("projection_body_read_retry"):
+                projection_bodies = get_part_bodies(swModel, retry_read)
+            projection_read = retry_read
         if projection_read.get("errors"):
             projection_bodies = []
+        extreme_cache = {}
         view_matrix = None
 
         for view in views:
             try:
-                swModel.ShowNamedView2("", view["id"])
-                try:
-                    swModel.ViewZoomtofit2()
-                except Exception:
-                    com_get(swModel, "ViewZoomtofit2", None)
-                try:
-                    swModel.GraphicsRedraw2()
-                except Exception:
-                    com_get(swModel, "GraphicsRedraw2", None)
+                with timer.measure(f"view.{view['name']}.switch"):
+                    swModel.ShowNamedView2("", view["id"])
+                    try:
+                        swModel.ViewZoomtofit2()
+                    except Exception:
+                        com_get(swModel, "ViewZoomtofit2", None)
+                    try:
+                        swModel.GraphicsRedraw2()
+                    except Exception:
+                        com_get(swModel, "GraphicsRedraw2", None)
 
-                try:
-                    transform = swModel.ActiveView.Orientation3
-                    if transform:
-                        arr = list(transform.ArrayData)
-                        view_matrices[view["name"]] = arr
-                        view_projection_bounds[view["name"]] = collect_view_projection_bounds(projection_bodies, arr)
+                with timer.measure(f"view.{view['name']}.projection"):
+                    try:
+                        transform = swModel.ActiveView.Orientation3
+                        if transform:
+                            arr = list(transform.ArrayData)
+                            view_matrices[view["name"]] = arr
+                            view_projection_bounds[view["name"]] = collect_view_projection_bounds(
+                                projection_bodies, arr, extreme_cache, geometry_records)
+                            if view["id"] == 7:
+                                view_matrix = arr
+                        elif view["id"] == 7:
+                            view_matrix = None
+                    except Exception:
                         if view["id"] == 7:
-                            view_matrix = arr
-                    elif view["id"] == 7:
-                        view_matrix = None
-                except Exception:
-                    if view["id"] == 7:
-                        view_matrix = None
+                            view_matrix = None
 
                 path = os.path.normpath(os.path.join(output_dir, f"temp_view_{view['id']}.png"))
                 temp_files.append(path)
-                if save_current_view_png(swModel, path):
-                    saved[view["name"]] = path
-                    time.sleep(0.15)
+                with timer.measure(f"view.{view['name']}.screenshot"):
+                    if save_current_view_png(swModel, path):
+                        saved[view["name"]] = path
+                        with timer.measure(f"view.{view['name']}.pause"):
+                            time.sleep(0.15)
             except Exception:
                 pass
 
@@ -3605,37 +3725,43 @@ def extract_model_data(source=None, note=""):
         back_iso_path = os.path.normpath(os.path.join(output_dir, "temp_view_back_iso.png"))
         temp_files.append(back_iso_path)
         try:
-            swModel.ShowNamedView2("", 7)
-            swModel.ActiveView.RotateAboutCenter(0.0, math.pi)
-            try:
-                swModel.ViewZoomtofit2()
-            except Exception:
-                pass
-            try:
-                swModel.GraphicsRedraw2()
-            except Exception:
-                pass
-            try:
-                transform = swModel.ActiveView.Orientation3
-                if transform:
-                    view_matrices["BackISO"] = list(transform.ArrayData)
-                    view_projection_bounds["BackISO"] = collect_view_projection_bounds(
-                        projection_bodies, view_matrices["BackISO"])
-            except Exception:
-                pass
-            if save_current_view_png(swModel, back_iso_path):
-                saved["BackISO"] = back_iso_path
-                time.sleep(0.15)
+            with timer.measure("view.BackISO.switch"):
+                swModel.ShowNamedView2("", 7)
+                swModel.ActiveView.RotateAboutCenter(0.0, math.pi)
+                try:
+                    swModel.ViewZoomtofit2()
+                except Exception:
+                    pass
+                try:
+                    swModel.GraphicsRedraw2()
+                except Exception:
+                    pass
+            with timer.measure("view.BackISO.projection"):
+                try:
+                    transform = swModel.ActiveView.Orientation3
+                    if transform:
+                        view_matrices["BackISO"] = list(transform.ArrayData)
+                        view_projection_bounds["BackISO"] = collect_view_projection_bounds(
+                            projection_bodies, view_matrices["BackISO"], extreme_cache,
+                            geometry_records)
+                except Exception:
+                    pass
+            with timer.measure("view.BackISO.screenshot"):
+                if save_current_view_png(swModel, back_iso_path):
+                    saved["BackISO"] = back_iso_path
+                    with timer.measure("view.BackISO.pause"):
+                        time.sleep(0.15)
         except Exception:
             pass
 
         # 尽量恢复 ISO 视角，避免脚本结束后留在背面。
-        try:
-            swModel.ShowNamedView2("", 7)
-            swModel.ViewZoomtofit2()
-            swModel.GraphicsRedraw2()
-        except Exception:
-            pass
+        with timer.measure("view_restore"):
+            try:
+                swModel.ShowNamedView2("", 7)
+                swModel.ViewZoomtofit2()
+                swModel.GraphicsRedraw2()
+            except Exception:
+                pass
 
         # 基准图片尺寸
         base_w, base_h = 1920, 1080
@@ -3652,14 +3778,15 @@ def extract_model_data(source=None, note=""):
         # --------------------------------------------------------
         schematic_path = os.path.normpath(os.path.join(output_dir, "temp_feature_envelope.png"))
         temp_files.append(schematic_path)
-        draw_feature_envelope_schematic(
-            overall_box_mm,
-            feature_data,
-            schematic_path,
-            base_w,
-            base_h,
-            view_matrix,
-        )
+        with timer.measure("draw_schematic"):
+            draw_feature_envelope_schematic(
+                overall_box_mm,
+                feature_data,
+                schematic_path,
+                base_w,
+                base_h,
+                view_matrix,
+            )
 
         # --------------------------------------------------------
         # 4) 3 x 3 工程展板（沿用 V7.8 的最终展示效果）
@@ -3681,6 +3808,7 @@ def extract_model_data(source=None, note=""):
         panels = []
         feature_data["view_projection_bounds"] = view_projection_bounds
         feature_data["overlay_diagnostics"] = {}
+        stage_started = timer.clock()
         for p, label, inset_view_name in panel_specs:
             if p and os.path.exists(p) and os.path.getsize(p) > 0:
                 try:
@@ -3708,7 +3836,9 @@ def extract_model_data(source=None, note=""):
                     continue
             missing_views.append(inset_view_name or "schematic")
             panels.append(add_panel_label(Image.new("RGB", (base_w, base_h), "white"), label + "（失败）"))
+        timer.add_ms("compose_panels", (timer.clock() - stage_started) * 1000.0)
 
+        stage_started = timer.clock()
         banner_h = max(80, int(base_h * 0.15))
         cols, rows = 3, 3
         total_w = base_w * cols
@@ -3747,16 +3877,19 @@ def extract_model_data(source=None, note=""):
                 dc.line([(x, banner_h), (x, total_h)], fill=(218, 218, 218), width=2)
             if r > 0:
                 dc.line([(0, y), (total_w, y)], fill=(218, 218, 218), width=2)
+        timer.add_ms("composite_board", (timer.clock() - stage_started) * 1000.0)
 
         combined_img_path = str(folder / filename)
         pending = folder / "pending.png"
-        combined.save(pending)
-        with Image.open(pending) as check:
-            check.verify()
-        os.replace(pending, combined_img_path)
+        with timer.measure("combined_save"):
+            combined.save(pending)
+            with Image.open(pending) as check:
+                check.verify()
+            os.replace(pending, combined_img_path)
 
         image_archive_dir = str(folder / "debug")
         archived_images = []
+        stage_started = timer.clock()
         try:
             os.makedirs(image_archive_dir, exist_ok=True)
 
@@ -3813,12 +3946,14 @@ def extract_model_data(source=None, note=""):
         except Exception as exc:
             # 归档失败不回滚已经生成的最终展板，也不影响 JSON 结果输出。
             log_progress(f"最终图片已生成，但中间图片归档过程出现异常：{exc}")
+        timer.add_ms("image_archive", (timer.clock() - stage_started) * 1000.0)
 
         if CONFIG["SAVE_DEBUG_JSON"] and debug_json_path:
-            try:
-                create_debug_json(debug_json_path, title, overall_box_mm, feature_data)
-            except Exception as exc:
-                log_progress(f"图片已生成，但最终 debug 更新失败，保留先前记录：{exc}")
+            with timer.measure("debug_final_write"):
+                try:
+                    create_debug_json(debug_json_path, title, overall_box_mm, feature_data)
+                except Exception as exc:
+                    log_progress(f"图片已生成，但最终 debug 更新失败，保留先前记录：{exc}")
 
         # --------------------------------------------------------
         # 6) Publish the manifest last; a missing panel is not a complete snapshot.
@@ -3859,7 +3994,17 @@ def extract_model_data(source=None, note=""):
             "archived_image_count": len(archived_images),
             "debug_json": debug_json_path,
         }
+        result["timings"] = timer.report()
+        with timer.measure("manifest_write"):
+            snapshots.write_result(folder, result)
+        # Publish timings that include the atomic manifest write itself. The
+        # rewritten bytes and stdout carry the same fixed report.
+        result["timings"] = timer.report()
         snapshots.write_result(folder, result)
+        log_progress(
+            f"本次导出耗时 {result['timings']['total_ms'] / 1000.0:.3f} s；"
+            "分段计时已写入 result.json。"
+        )
         print(json.dumps(result, ensure_ascii=False))
 
     except Exception as e:
@@ -3867,6 +4012,7 @@ def extract_model_data(source=None, note=""):
             "status": "error",
             "msg": str(e),
             "traceback": traceback.format_exc(),
+            "timings": timer.report(),
         }
         err.update(metadata)
         if folder is not None:

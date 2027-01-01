@@ -30,6 +30,16 @@ class GeometryTests(legacy["EnvelopeTests"]):
             self.assertTrue(result["output_fallback"])
             self.assertEqual(Path(result["combined_image"]).parent, folder)
             self.assertEqual(Path(result["debug_json"]).parent, folder/"debug")
+            timing_keys = set(result["timings"]["phases_ms"])
+            self.assertTrue({"connect", "state_capture", "output_setup", "display_preferences",
+                             "mass_properties", "geometry_read", "feature_envelope",
+                             "logical_merge", "core_attribution", "axis_analysis",
+                             "envelope_grid", "view.Front.switch", "view.Front.projection",
+                             "view.Front.screenshot", "view.BackISO.screenshot", "view_restore",
+                             "draw_schematic", "compose_panels", "composite_board",
+                             "combined_save", "image_archive", "debug_final_write",
+                             "manifest_write"} <= timing_keys)
+            self.assertTrue(all(value >= 0 for value in result["timings"]["phases_ms"].values()))
             for field in ("debug_json", "combined_image", "result_json"):
                 self.assertTrue(Path(result[field]).is_file())
             self.assertTrue({"title","mass_g","volume_mm3","dim_X","dim_Y","dim_Z",
@@ -119,6 +129,7 @@ class SnapshotTests(unittest.TestCase):
         with patch.object(sw,"draw_feature_envelope_schematic",side_effect=RuntimeError("stop")):
             failed = self.export()
         self.assertEqual(failed["status"],"error")
+        self.assertIn("draw_schematic",failed["timings"]["phases_ms"])
         self.assertEqual(self.source.read_bytes(),b"unchanged")
         for path, data in saved.items():
             self.assertEqual(path.read_bytes(),data)
@@ -183,6 +194,18 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(folder.parents[2],deep)
         self.assertTrue(folder.is_dir())
         self.assertLessEqual(snap._utf16_units(folder)+max(54,snap._utf16_units(filename)),245)
+
+    def test_geometry_reuses_the_already_enumerated_bodies(self):
+        with patch.object(self.model,"GetBodies2",wraps=self.model.GetBodies2) as enum:
+            read = {}
+            bodies = sw.get_part_bodies(self.model,read)
+            before = enum.call_count
+            overall,records,diagnostics = sw.prepare_model_geometry(
+                self.model,1,bodies=bodies,body_read=read)
+            self.assertEqual(enum.call_count,before)
+            self.assertEqual(len(records),2)
+            self.assertEqual(diagnostics["overall_box_source"],"visible_body_extreme_points")
+            self.assertEqual(overall,[0,0,0,20,20,15])
 
     def test_fallback_and_unsaved(self):
         self.model.GetPathName = ""
