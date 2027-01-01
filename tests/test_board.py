@@ -93,3 +93,57 @@ class AdaptiveBoardTests(unittest.TestCase):
         self.assertGreater(front["X"][0], 0)
         self.assertLess(back["X"][0], 0)
         self.assertEqual(board.axis_vectors(None), {})
+
+    def test_chain_leaders_use_elbows_above_station_ticks(self):
+        # Midpoints from the Z chain in the 2027-01-01 left-view report.
+        anchors, targets = [709, 775, 831], [660, 776, 892]
+        routes = board.route_chain(anchors, targets)
+        self.assertEqual(routes, [
+            [(709, 17.0), (709, 27.0), (660.0, 27.0), (660.0, 36.0)],
+            [(775, 17.0), (775, 27.0), (776.0, 27.0), (776.0, 36.0)],
+            [(831, 17.0), (831, 27.0), (892.0, 27.0), (892.0, 36.0)],
+        ])
+        for route in routes:
+            self.assertGreaterEqual(len(route), 3)
+            self.assertGreater(route[1][1], 24.0)  # clear of ticks ending at 24
+
+    def test_chain_leaders_choose_multiple_lanes_when_one_would_intersect(self):
+        anchors = [700, 710, 720]
+        targets = [660, 776, 892]
+        routes = board.route_chain(anchors, targets)
+        pieces = [board._chain_segments(a, t, route[1][1], 17, 36)
+                  for a, t, route in zip(anchors, targets, routes)]
+        self.assertEqual({route[1][1] for route in routes}, {27.0, 31.0})
+        for i in range(len(routes)):
+            for j in range(i + 1, len(routes)):
+                self.assertFalse(any(board._segments_intersect(a, b)
+                                     for a in pieces[i] for b in pieces[j]),
+                                 (i, j, routes[i], routes[j]))
+
+    def test_chain_router_handles_maximum_supported_segment_count(self):
+        anchors = [700 + 10*i for i in range(6)]
+        targets = [486 + 116*i for i in range(6)]
+        routes = board.route_chain(anchors, targets)
+        pieces = [board._chain_segments(a, t, route[1][1], 17, 36)
+                  for a, t, route in zip(anchors, targets, routes)]
+        self.assertEqual([route[0] for route in routes], [(x, 17.0) for x in anchors])
+        self.assertEqual([route[-1] for route in routes], [(x, 36.0) for x in targets])
+        for i in range(6):
+            for j in range(i + 1, 6):
+                self.assertFalse(any(board._segments_intersect(a, b)
+                                     for a in pieces[i] for b in pieces[j]))
+
+    def test_chain_strip_draws_routed_elbows_in_both_directions(self):
+        from sw_extract_info import load_font
+        values = [(.1, .3, 6.390), (.3, .5, 1.585), (.5, .8, 2.299)]
+        blue = tuple(int(board.AXIS["Z"][i:i+2], 16) for i in (1, 3, 5))
+        horizontal = Image.new("RGB", (620, 620), "white")
+        board.chain_strip(horizontal, (150, 160, 580, 500), (200, 0, 500, 0),
+                          "Z", "horizontal", values, 1, load_font)
+        # First elbow runs horizontally between its target x=234 and anchor x=260.
+        self.assertEqual(horizontal.getpixel((247, 133)), blue)
+        vertical = Image.new("RGB", (620, 620), "white")
+        board.chain_strip(vertical, (180, 80, 580, 580), (0, 200, 0, 500),
+                          "Z", "vertical", values, 1, load_font)
+        # Rotated layout: the same elbow is vertical at x=180-27=153.
+        self.assertEqual(vertical.getpixel((153, 247)), blue)

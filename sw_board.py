@@ -2,6 +2,7 @@
 import math
 import re
 from functools import lru_cache
+from itertools import product
 
 from PIL import Image, ImageDraw
 
@@ -220,6 +221,89 @@ def chain_view(axis, segments, matrices, eligible, marks, bounds, rects):
     return None
 
 
+def _chain_segments(anchor, target, lane, rail, attach):
+    """Axis-aligned pieces of one leader in (station, height) coordinates."""
+    segments = []
+    if lane > rail + 1e-9:
+        segments.append(("v", anchor, rail, lane))
+    lo, hi = sorted((anchor, target))
+    if hi > lo + 1e-9:
+        segments.append(("h", lane, lo, hi))
+    if attach > lane + 1e-9:
+        segments.append(("v", target, lane, attach))
+    return segments
+
+
+def _segments_intersect(a, b, tolerance=1e-7):
+    """Whether two orthogonal leader pieces touch, cross or overlap."""
+    if a[0] == b[0]:
+        if abs(a[1] - b[1]) > tolerance:
+            return False
+        # Touching ends also make two leaders read as one joined line.
+        return min(a[3], b[3]) >= max(a[2], b[2]) - tolerance
+    # v is (x, height_start, height_end); h is (height, station_start, station_end).
+    vertical, horizontal = (a, b) if a[0] == "v" else (b, a)
+    x, v0, v1 = vertical[1:]
+    y, h0, h1 = horizontal[1:]
+    return (h0 - tolerance <= x <= h1 + tolerance and
+            v0 - tolerance <= y <= v1 + tolerance)
+
+
+def route_chain(anchors, targets, rail=17.0, attach=36.0,
+                lanes=(27.0, 29.0, 31.0, 33.0, 35.0)):
+    """Route ordered chain leaders through clear, collision-free elbow lanes.
+
+    Coordinates are (distance along the rail, distance toward the numbers).
+    Each leader leaves its measured midpoint perpendicular to the rail, turns
+    into a lane above the station ticks, then turns into the bottom of its
+    number. Candidate lanes are searched for the fewest crossings; ties prefer
+    shared lanes, separated lines and a centred elbow.
+    """
+    anchors, targets = list(anchors), list(targets)
+    if len(anchors) != len(targets):
+        raise ValueError("每个分段中点必须对应一个数字位置")
+    lanes = sorted({float(lane) for lane in lanes if rail < lane < attach - 1e-9})
+    if anchors and not lanes:
+        raise ValueError("折线层高必须位于尺寸线与数字之间")
+    if not anchors:
+        return []
+
+    count = len(anchors)
+    options = [[_chain_segments(anchors[i], targets[i], lane, rail, attach) for lane in lanes]
+               for i in range(count)]
+    pair_cost = {}
+    for i in range(count):
+        for j in range(i + 1, count):
+            pair_cost[i, j] = [[sum(_segments_intersect(a, b)
+                                    for a in options[i][li] for b in options[j][lj])
+                                for lj in range(len(lanes))] for li in range(len(lanes))]
+
+    preferred = (rail + attach) / 2
+    best = None
+    for choice in product(range(len(lanes)), repeat=count):
+        crossed = 0
+        for i in range(count):
+            for j in range(i):
+                crossed += pair_cost[j, i][choice[j]][choice[i]]
+            if best is not None and crossed > best[0][0]:
+                break
+        assignment = tuple(lanes[index] for index in choice)
+        used = sorted({assignment[index] for index in range(count)})
+        close = sum(b - a < 2.5 for a, b in zip(used, used[1:]))
+        score = (crossed, len(used), close,
+                 sum(abs(lane - preferred) for lane in assignment), assignment)
+        if best is None or score < best[0]:
+            best = score, assignment
+    routes = []
+    for anchor, target, lane in zip(anchors, targets, best[1]):
+        route = []
+        for point in ((anchor, rail), (anchor, lane), (target, lane), (target, attach)):
+            if not route or point != route[-1]:
+                route.append(point)
+        routes.append(route)
+    return routes
+
+
 def chain_strip(board, frame, extent, axis, direction, values, scale, font):
     vertical = direction == "vertical"
     l,t,r,b = frame
@@ -246,12 +330,11 @@ def chain_strip(board, frame, extent, axis, direction, values, scale, font):
     step = min(width/len(values),p(116))
     center = max((t if vertical else l)+step*len(values)/2,
                  min((b if vertical else r)-step*len(values)/2,(start+stop)/2))
-    for i,(_,_,length) in enumerate(values):
-        x = (stations[i]+stations[i+1])/2
-        tx = center+(i-(len(values)-1)/2)*step
-        pen.line([point(x,17),point(tx,36)],col,p(2))
-        cx,cy = point(x,17)
-        pen.ellipse((cx-p(3),cy-p(3),cx+p(3),cy+p(3)),col)
+    anchors = [(stations[i]+stations[i+1])/2 for i in range(len(values))]
+    targets = [center+(i-(len(values)-1)/2)*step for i in range(len(values))]
+    routes = route_chain(anchors, targets)
+    for anchor, target, route, (_,_,length) in zip(anchors, targets, routes, values):
+        pen.line([point(x, offset) for x, offset in route], col, p(2))
         text = f"{length:.3f}"
         size = 25
         while font(size,True).getlength(text)>step-p(6) and size>10:
@@ -259,9 +342,13 @@ def chain_strip(board, frame, extent, axis, direction, values, scale, font):
         if vertical:
             tile = Image.new("RGB",(round(step),p(32)),"white")
             ImageDraw.Draw(tile).text((tile.width/2,tile.height/2),text,font=font(size,True),fill=col,anchor="mm")
-            board.paste(tile.transpose(Image.Transpose.ROTATE_90),(l-p(70),round(tx-step/2)))
+            board.paste(tile.transpose(Image.Transpose.ROTATE_90),(l-p(70),round(target-step/2)))
         else:
-            pen.text(point(tx,54),text,font=font(size,True),fill=col,anchor="mm")
+            pen.text(point(target,54),text,font=font(size,True),fill=col,anchor="mm")
+    # Draw the midpoint markers last so each leader visibly belongs to its dot.
+    for anchor in anchors:
+        cx,cy = point(anchor,17)
+        pen.ellipse((cx-p(3),cy-p(3),cx+p(3),cy+p(3)),col)
 
 
 def segment_edges(axis, segments, edges, project, center):
