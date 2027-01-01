@@ -108,6 +108,25 @@ class AdaptiveBoardTests(unittest.TestCase):
         self.assertLess(projected["Y"][0], 0)
         self.assertLess(projected["Y"][1], 0)
 
+    def test_native_rotated_top_gets_rotated_xy_dimensions_without_touching_model(self):
+        from sw_extract_info import load_font
+        transform = [.7071069, -.707106662, 0,
+                     -.707106662, -.7071069, 8.742e-8,
+                     -6.1817e-8, -6.1817e-8, -1,
+                     839.0, 1292.7, -477.1, 104681.7, 0, 0, 0]
+        self.assertTrue(board.rotated_xy_applicable(transform))
+        # Cardinal axes still use the ordinary horizontal/vertical strips.
+        self.assertFalse(board.rotated_xy_applicable([1,0,0,0,1,0,0,0,1]))
+        raw = Image.new("RGB", (960, 540), "white")
+        ImageDraw.Draw(raw).ellipse((380, 110, 700, 430), fill=(250, 245, 180), outline=(80, 70, 20), width=3)
+        model_pixel = raw.getpixel((520, 250))
+        annotated = board.draw_rotated_xy_dimensions(raw, transform, 5.46, 5.46, load_font)
+        self.assertIsNotNone(annotated)
+        self.assertEqual(annotated.getpixel((520, 250)), model_pixel)
+        colors = set(annotated.getdata())
+        self.assertIn((203, 57, 54), colors)
+        self.assertIn((20, 131, 78), colors)
+
     def test_native_rear_oblique_triad_keeps_solidworks_projection(self):
         # Orientation3 captured from the user's real SolidWorks rear oblique view.
         rear = [-0.7071067811865464, -0.18301270189222008, -0.6830127018922204,

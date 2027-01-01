@@ -128,6 +128,120 @@ def draw_dashed_ray(draw, origin, direction, length, dash, gap, fill, width=1):
         start += dash + gap
 
 
+def _rotated_xy_vectors(transform):
+    projected = transform_axis_projections(transform)
+    if set(projected) != {"X", "Y"}:
+        return None
+    ux, uy, lx = projected["X"]
+    vx, vy, ly = projected["Y"]
+    ux, uy, vx, vy = ux/lx, uy/lx, vx/ly, vy/ly
+    if abs(ux*vx + uy*vy) > 1e-4:
+        return None
+    # Cardinal axes are already handled by the normal horizontal/vertical
+    # dimension frame. Only native views rolled by the user need rotation.
+    if abs(ux) < .15 or abs(uy) < .15 or abs(vx) < .15 or abs(vy) < .15:
+        return None
+    return (ux, uy), (vx, vy)
+
+
+def rotated_xy_applicable(transform):
+    return _rotated_xy_vectors(transform) is not None
+
+
+def draw_rotated_xy_dimensions(image, transform, length_x, length_y, font_loader):
+    """Wrap a native XY end-face image in a rotated X/Y dimension frame.
+
+    The screenshot is never rotated. Only colored dimension/extension lines,
+    arrows and labels are added along the projected global axes.
+    """
+    vectors = _rotated_xy_vectors(transform)
+    if vectors is None:
+        return None
+    u, v = vectors
+    rgb = image.convert("RGB")
+    width, height = rgb.size
+    scan = rgb.convert("L").point([255]*249 + [0]*7)
+    data = list(scan.getdata())
+    rows = []
+    for y in range(height):
+        row = data[y*width:(y+1)*width]
+        if any(row):
+            rows.extend((x, y) for x, value in enumerate(row) if value)
+    if not rows:
+        return None
+    projected = [(x*u[0]+y*u[1], x*v[0]+y*v[1], x, y) for x, y in rows]
+    amin, amax = min(p[0] for p in projected), max(p[0] for p in projected)
+    bmin, bmax = min(p[1] for p in projected), max(p[1] for p in projected)
+    if amax-amin < 30 or bmax-bmin < 30:
+        return None
+
+    def support(index, low):
+        target = min(p[index] for p in projected) if low else max(p[index] for p in projected)
+        near = [p for p in projected if abs(p[index]-target) < 1.1]
+        p = near[len(near)//2]
+        return p[2], p[3]
+
+    def point(a, b):
+        return a*u[0]+b*v[0], a*u[1]+b*v[1]
+
+    canvas = rgb.copy()
+    draw = ImageDraw.Draw(canvas)
+    unit = width / 960.0
+    line_w = max(2, round(2.2*unit))
+    ext_w = max(1, round(1.4*unit))
+    font_size = max(24, round(32*unit))
+    font = font_loader(font_size, True)
+    gap = font_size * .95
+    overshoot = font_size * .22
+    arrow = max(8.0, font_size * .30)
+    head_half = max(3.5, font_size * .12)
+    def arrow_head(tip, direction, color):
+        inward = (direction[0]*arrow, direction[1]*arrow)
+        perp = (-direction[1]*head_half, direction[0]*head_half)
+        base = (tip[0]+inward[0], tip[1]+inward[1])
+        draw.polygon([tip, (base[0]+perp[0], base[1]+perp[1]),
+                      (base[0]-perp[0], base[1]-perp[1])], fill=color)
+
+    def rotated_text(center, text, angle, color):
+        bounds = draw.textbbox((0, 0), text, font=font)
+        tw, th = bounds[2]-bounds[0]+8, bounds[3]-bounds[1]+8
+        tile = Image.new("RGBA", (tw, th), (255, 255, 255, 0))
+        ImageDraw.Draw(tile).text((tw/2, th/2), text, font=font, fill=color, anchor="mm")
+        tile = tile.rotate(angle, resample=Image.Resampling.BICUBIC, expand=True)
+        canvas.paste(tile, (round(center[0]-tile.width/2), round(center[1]-tile.height/2)), tile)
+
+    # X runs along u; its dimension line sits outside the +v side.
+    b_line = bmax + gap
+    color_x = AXIS["X"]
+    for low in (True, False):
+        sx, sy = support(0, low)
+        a = amin if low else amax
+        draw.line([(sx, sy), point(a, b_line+overshoot)], fill=color_x, width=ext_w)
+    x0, x1 = point(amin, b_line), point(amax, b_line)
+    draw.line([x0, x1], fill=color_x, width=line_w)
+    arrow_head(x0, u, color_x)
+    arrow_head(x1, (-u[0], -u[1]), color_x)
+    angle_x = math.degrees(math.atan2(-u[1], u[0]))
+    tx, ty = point((amin+amax)/2, b_line + font_size*.65)
+    rotated_text((tx, ty), f"X  {length_x:.2f}", angle_x, color_x)
+
+    # Y runs along v; its dimension line sits outside the -u side.
+    a_line = amin - gap
+    color_y = AXIS["Y"]
+    for low in (True, False):
+        sx, sy = support(1, low)
+        b = bmin if low else bmax
+        draw.line([(sx, sy), point(a_line-overshoot, b)], fill=color_y, width=ext_w)
+    y0, y1 = point(a_line, bmin), point(a_line, bmax)
+    draw.line([y0, y1], fill=color_y, width=line_w)
+    arrow_head(y0, v, color_y)
+    arrow_head(y1, (-v[0], -v[1]), color_y)
+    angle_y = math.degrees(math.atan2(-v[1], v[0]))
+    tx, ty = point(a_line - font_size*.65, (bmin+bmax)/2)
+    rotated_text((tx, ty), f"Y  {length_y:.2f}", angle_y, color_y)
+    return canvas
+
+
 def triad(canvas, matrix, cx, cy, scale, font, from_transform=False):
     axes = transform_axis_projections(matrix) if from_transform else axis_projections(matrix)
     if not axes or (not from_transform and len(axes) != 3):
@@ -516,6 +630,9 @@ def compose(images, labels, matrices, dims, bounds, feature, state, title, note,
             caption_parts, missing, fast, load_font, schematic, view_transforms=None):
     rects = arrange(dims, bounds)
     axis_matrices = view_transforms or matrices
+    rotated_xy_view = next((name for name in
+                            ("Top", "Bottom", "Front", "Back", "Left", "Right")
+                            if view_transforms and rotated_xy_applicable(view_transforms.get(name))), None)
     end = rects["schematic"][3]
     scale = 1 if fast else max(1, max((im.width for im in images.values()), default=960)/960)
     def px(n):
@@ -649,7 +766,13 @@ def compose(images, labels, matrices, dims, bounds, feature, state, title, note,
                 left = l+16+gutter+align+(74 if "vertical" in marks else 0)
                 top = t+(76 if "horizontal" in reserve else 22)
                 frame = pt(left, top, r-16-align, b-66)
-                extent = fit_image(board, img, frame, registration.get(key) if marks else None)
+                if key == rotated_xy_view:
+                    annotated = draw_rotated_xy_dimensions(
+                        img, view_transforms[key], dims[0], dims[1], load_font)
+                    if annotated is not None:
+                        img = annotated
+                extent = fit_image(board, img, frame,
+                                   registration.get(key) if marks and img is images.get(key) else None)
                 for direction, axis in marks.items():
                     if chain and (key,direction) == chain[:2]:
                         chain_strip(board,frame,extent,axis,direction,chain[2],scale,font)
