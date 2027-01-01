@@ -92,22 +92,6 @@ def axis_vectors(matrix):
             for name, (dx, dy, length) in axis_projections(matrix).items()}
 
 
-def is_oblique_view(matrix):
-    """Whether all three world axes are visibly projected in the user's view.
-
-    Roll, pitch and the camera's side are unrestricted. Any such view can be
-    preserved as the user's original picture; its Orientation3 rows project
-    X, Y and Z directly, including their on-screen tilt and shortening.
-    """
-    projections = axis_projections(matrix)
-    return (len(projections) == 3 and
-            min(length for _, _, length in projections.values()) >= .08)
-
-
-# Backward-compatible name used by earlier snapshots and integrations.
-is_rear_oblique = is_oblique_view
-
-
 def _tinted(color, strength):
     """Blend an axis colour toward white for a subdued auxiliary line."""
     rgb = tuple(int(color[i:i+2], 16) for i in (1, 3, 5))
@@ -511,8 +495,6 @@ def annotate_segments(img, matches, scale, font):
 def compose(images, labels, matrices, dims, bounds, feature, state, title, note,
             caption_parts, missing, fast, load_font, schematic):
     rects = arrange(dims, bounds)
-    if "Original" in images and "BackISO" not in images:
-        rects["Original"] = rects.pop("BackISO")
     end = rects["schematic"][3]
     scale = 1 if fast else max(1, max((im.width for im in images.values()), default=960)/960)
     def px(n):
@@ -638,7 +620,7 @@ def compose(images, labels, matrices, dims, bounds, feature, state, title, note,
             if img is None:
                 label(mid, (t+b)/2, "未取得视图", 24, "#ae371a", anchor="mm")
             else:
-                iso = key in ("ISO", "BackISO", "Original")
+                iso = key in ("ISO", "BackISO")
                 gutter = 136 if iso else 0
                 marks = annotations.get(key, {})
                 reserve = margins.get(key, ())

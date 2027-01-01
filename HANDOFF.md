@@ -1,5 +1,14 @@
 # 项目交接记录
 
+## 恢复固定后等轴测（2027-01-01）
+
+- 用户明确要求最右面板保持固定的“后等轴测图”，不要显示随当前操作变化的“运行前视角”。此前为了追随原生姿态引入的 `Original` 捕获、斜视角识别、原始截图入板和动态标签均已从主流程移除；`is_oblique_view` 也不再有调用方。
+- 每轮导出仍先备份 SolidWorks 的原始方向、平移、缩放和显示偏好，完成标准视图后固定切到 ISO，再调用 `RotateAboutCenter(0, π)`、`ViewZoomtofit2`、`GraphicsRedraw2`，读取该固定姿态的 `Orientation3` 与投影范围并截图。运行前姿态只在 `restore.close()` 中用于恢复 SolidWorks，不进入成图。
+- 最右面板始终写为 `BackISO / 后等轴测图`，布局矩形、`bmp_views`、原始截图归档 `08_BackISO_后等轴测图_原始截图.png` 和处理面板 `Panel_09_后等轴测图_叠加包络.png` 都使用固定命名。`rear_view_source` 为调用兼容保留，固定写 `synthesized_back_iso`。
+- 固定后等轴测上的三轴仍取其自身 `Orientation3` 三行直接投影，正向箭头保留缩短比例，负向保持浅色虚线；通用标签防碰撞逻辑保留。原先关于 `Original`、`original_user_view` 和原生姿态入板的记录均为已被本节取代的历史过程。
+- 2027-01-01 `--batch` 实机最终快照 `20270101_215631_全部可见_0b29fa7db0`：`status=success`、`rear_view_source=synthesized_back_iso`、`bmp_views=Front,Top,Back,Left,Right,Bottom,ISO,BackISO`、`missing_views=[]`；严格尺寸仍为 `22.723000202707 × 20.715002714113 × 10.2747332871429 mm`，质量 `0.965816 g`、体积 `965.816433 mm^3`；`timings.total_ms=1064.864`，其中 `view.BackISO.switch=6.310 ms`、`view.BackISO.screenshot=39.129 ms`、`view_restore=23.664 ms`。
+- 本机成图最右面板已目检：模型为固定后等轴测姿态，标题恢复“后等轴测图”，不再出现任意滚转的运行前画面；正三轴与三条负向浅虚线显示正常。快照回归改用真实滚转输入，断言仍调用一次 `(0, π)` 合成、布局/计时/归档均为 BackISO 且无 Original；Python 共 82 项全部通过。
+
 ## 以 SolidWorks 原生三角轴为唯一基准（2027-01-01）
 
 - 用户澄清上一轮手绘箭头可能是画错，最终要求仍是与 SolidWorks 内含的原生视口三角轴一致。因此作废所有基于手绘方向的映射推断与测试数据，不把“红 X 左上、蓝 Z 左”当作目标；原生截图和实测 `Orientation3` 才是验收依据。

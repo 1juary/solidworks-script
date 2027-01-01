@@ -106,16 +106,10 @@ class AdaptiveBoardTests(unittest.TestCase):
         self.assertAlmostEqual(projected["Y"][1], -0.965925826, places=8)
         self.assertAlmostEqual(projected["Z"][0], 0.707106781, places=8)
         self.assertAlmostEqual(projected["Z"][1], 0.183012702, places=8)
-        self.assertTrue(board.is_rear_oblique(rear))
         # X/Z are visibly shorter as well as flatter than Y, matching the native icon.
         self.assertLess(projected["X"][2], projected["Y"][2] * .8)
         self.assertLess(projected["Z"][2], projected["Y"][2] * .8)
-        front_iso = [0.707106781, -0.408204056, 0.577381545,
-                     0.0, 0.816540812, 0.577287712,
-                     -0.707106781, -0.408204056, 0.577381545]
-        self.assertTrue(board.is_oblique_view(front_iso))
-
-    def test_rear_oblique_detection_allows_all_three_axes_to_roll(self):
+    def test_native_projection_allows_all_three_axes_to_roll(self):
         # Actual SolidWorks view after the user orbited it: even Y tilts right.
         rolled = [-0.749969893, 0.040786293, -0.660213328,
                   0.222565525, 0.955461727, -0.193797513,
@@ -127,8 +121,7 @@ class AdaptiveBoardTests(unittest.TestCase):
         self.assertLess(vectors["Y"][1], -.9)
         self.assertGreater(vectors["Z"][0], .9)   # blue Z points right-down
         self.assertGreater(vectors["Z"][1], .4)
-        self.assertTrue(board.is_rear_oblique(rolled))
-        # Roll may make X point very slightly upward; that must not reject it.
+        # Roll may make X point very slightly upward.
         self.assertLess(vectors["X"][1], 0)
 
     def test_native_rolled_solidworks_triad_projects_camera_rows_directly(self):
@@ -155,7 +148,6 @@ class AdaptiveBoardTests(unittest.TestCase):
         self.assertLess(axes["Y"][1], 0)
         self.assertGreater(axes["Z"][0], 0)
         self.assertGreater(axes["Z"][1], 0)
-        self.assertTrue(board.is_oblique_view(matrix))
 
     def test_native_rolled_triad_renders_in_the_pixel_sampled_quadrants(self):
         from sw_extract_info import load_font

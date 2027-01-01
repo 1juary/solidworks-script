@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import math
 import os
 from pathlib import Path
 import runpy
@@ -160,27 +161,31 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(r["mass_properties"]["status"], "unavailable")
         self.assertEqual(r["dim_Z"], 15)
 
-    def test_rear_oblique_preserves_users_original_picture_and_triad_pose(self):
-        # Rolled real view: X tilts slightly up and Y tilts right as well.
+    def test_arbitrary_start_view_still_produces_fixed_synthesized_back_iso(self):
+        # Rolled starting view must not replace the fixed last presentation panel.
         matrix = [-0.749969893, 0.040786293, -0.660213328,
                   0.222565525, 0.955461727, -0.193797513,
                   0.622904284, -0.292283026, -0.725645152,
                   0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0]
-        original = Obj(Scale2=1., Translation3=Obj(),
-                       Orientation3=Obj(ArrayData=matrix),
-                       RotateAboutCenter=lambda *args: self.fail("must not synthesize a new pose"))
+        rotations = []
+        original = Obj(Scale2=1., Translation3=Obj(), Orientation3=Obj(ArrayData=matrix),
+                       RotateAboutCenter=lambda *args: rotations.append(args))
         with patch.object(self.model, "ActiveView", original):
             result = self.export()
         self.assertEqual(result["status"], "success")
-        self.assertEqual(result["rear_view_source"], "original_user_view")
-        self.assertIn("Original", result["layout"]["rectangles_px"])
-        self.assertNotIn("BackISO", result["layout"]["rectangles_px"])
-        self.assertIn("view.Original.screenshot", result["timings"]["phases_ms"])
-        self.assertIn("view.Original.projection", result["timings"]["phases_ms"])
-        self.assertNotIn("view.BackISO.switch", result["timings"]["phases_ms"])
+        self.assertEqual(result["rear_view_source"], "synthesized_back_iso")
+        self.assertIn("BackISO", result["layout"]["rectangles_px"])
+        self.assertNotIn("Original", result["layout"]["rectangles_px"])
+        self.assertIn("view.BackISO.switch", result["timings"]["phases_ms"])
+        self.assertIn("view.BackISO.screenshot", result["timings"]["phases_ms"])
+        self.assertNotIn("view.Original.screenshot", result["timings"]["phases_ms"])
+        self.assertEqual(len(rotations), 1)
+        self.assertEqual(rotations[0][0], 0.0)
+        self.assertAlmostEqual(rotations[0][1], math.pi)
         self.assertEqual(result["archived_image_count"], 18)
-        self.assertTrue(any("08_Original" in name for name in
-                            os.listdir(result["image_archive_dir"])))
+        archived = os.listdir(result["image_archive_dir"])
+        self.assertTrue(any("08_BackISO" in name for name in archived))
+        self.assertFalse(any("Original" in name for name in archived))
 
     def test_fast_hidden_sheet_and_png_fallback(self):
         self.model.GetSaveFlag = True
