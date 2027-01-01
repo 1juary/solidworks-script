@@ -94,6 +94,27 @@ class AdaptiveBoardTests(unittest.TestCase):
         self.assertLess(back["X"][0], 0)
         self.assertEqual(board.axis_vectors(None), {})
 
+    def test_measurement_roll_aligns_rolled_import_without_changing_aligned_views(self):
+        # Captured from the connector's imported coordinate system: Front is
+        # rotated 135 degrees about its line of sight.
+        rolled_front = [-.707106781, -.707106781, 0,
+                         .707106781, -.707106781, 0,
+                         0, 0, 1]
+        self.assertAlmostEqual(board.measurement_roll_degrees("Front", rolled_front), 135.0)
+        # Standard SolidWorks views are already aligned and need no camera roll.
+        self.assertEqual(board.measurement_roll_degrees("Front", [1,0,0,0,1,0,0,0,1]), 0.0)
+        self.assertEqual(board.measurement_roll_degrees("Right", [0,0,1,0,1,0,-1,0,0]), 0.0)
+        self.assertEqual(board.measurement_roll_degrees("Back", [1,0,0,0,1,0,0,0,1]), 0.0)
+        # Isometric views are oblique and must never be rolled to a flat axis.
+        iso = [.707106781, -.408204056, .577381545,
+               0, .816540812, .577287712,
+               -.707106781, -.408204056, .577381545]
+        self.assertEqual(board.measurement_roll_degrees("ISO", iso), 0.0)
+        iso_like_front = [.707106781, -.408204056, .577381545,
+                          -.408204056, .816540812, .408204056,
+                          .577381545, .577287712, .577381545]
+        self.assertEqual(board.measurement_roll_degrees("Front", iso_like_front), 0.0)
+
     def test_native_rear_oblique_triad_keeps_solidworks_projection(self):
         # Orientation3 captured from the user's real SolidWorks rear oblique view.
         rear = [-0.7071067811865464, -0.18301270189222008, -0.6830127018922204,

@@ -11,6 +11,16 @@ PAIRS = (("Front", "Back"), ("Top", "Bottom"), ("Left", "Right"))
 INK, MUTED, RULE = "#152f43", "#546b7c", "#c9d5de"
 AXIS = {"X": "#cb3936", "Y": "#14834e", "Z": "#2261c6"}
 
+# Canonical SolidWorks camera right/up rows for orthographic views.
+ORTHOGRAPHIC_VIEW_AXES = {
+    "Front": ((1, 0, 0), (0, 1, 0), (0, 0, 1)),
+    "Back": ((-1, 0, 0), (0, 1, 0), (0, 0, -1)),
+    "Left": ((0, 0, -1), (0, 1, 0), (1, 0, 0)),
+    "Right": ((0, 0, 1), (0, 1, 0), (-1, 0, 0)),
+    "Top": ((1, 0, 0), (0, 0, 1), (0, -1, 0)),
+    "Bottom": ((1, 0, 0), (0, 0, -1), (0, 1, 0)),
+}
+
 
 def arrange(dims, bounds):
     """Return rectangles in a 2048-unit coordinate space, with opposite views paired."""
@@ -90,6 +100,35 @@ def axis_vectors(matrix):
     """Unit screen directions of the projected positive CAD axes."""
     return {name: (dx/length, dy/length)
             for name, (dx, dy, length) in axis_projections(matrix).items()}
+
+
+def measurement_roll_degrees(view_name, matrix):
+    """Camera roll needed to align a face-on view with global axes.
+
+    Only the camera is rolled; already aligned or oblique views return zero.
+    The result is in degrees for IModelView.RollBy.
+    """
+    target = ORTHOGRAPHIC_VIEW_AXES.get(view_name)
+    if target is None or not matrix or len(matrix) < 9:
+        return 0.0
+    right = [float(matrix[i]) for i in (0, 1, 2)]
+    up = [float(matrix[i]) for i in (3, 4, 5)]
+    normal = [float(matrix[i]) for i in (6, 7, 8)]
+    if (max(abs(v) for v in normal) < 1 - 1e-8 or
+            sum(abs(v) > 1e-8 for v in normal) != 1):
+        return 0.0
+    if sum(a*b for a, b in zip(normal, target[2])) < 1 - 1e-8:
+        return 0.0
+    wanted_right = target[0]
+    x = sum(a*b for a, b in zip(right, wanted_right))
+    y = sum(a*b for a, b in zip(up, wanted_right))
+    if math.hypot(x, y) < 1e-8:
+        return 0.0
+    # IModelView.RollBy applies the opposite sign to the camera rows, so the
+    # compensation equals the projected angle of the wanted right axis.
+    angle = math.degrees(math.atan2(y, x))
+    angle = (angle + 180.0) % 360.0 - 180.0
+    return 0.0 if abs(angle) < 1e-7 else angle
 
 
 def _tinted(color, strength):

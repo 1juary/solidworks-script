@@ -3979,10 +3979,21 @@ def extract_model_data(source=None, note="", fast=False, strict=False, batch=Fal
                 return values
             return collect_view_projection_bounds(projection_bodies, matrix, extreme_cache, geometry_records)
 
+        import sw_board
+        measurement_rolls = {}
         for view in views:
             try:
                 with timer.measure(f"view.{view['name']}.switch"):
                     swModel.ShowNamedView2("", view["id"])
+                    # Display-only compensation for imported coordinate systems
+                    # rolled about the line of sight. It changes neither model
+                    # geometry nor the global XYZ measurement basis.
+                    current = list(view_obj.Orientation3.ArrayData)
+                    roll = sw_board.measurement_roll_degrees(view["name"], current)
+                    if abs(roll) > 1e-7:
+                        # SolidWorks view rotation APIs take radians.
+                        view_obj.RollBy(math.radians(roll))
+                        measurement_rolls[view["name"]] = round(roll, 6)
                     try:
                         swModel.ViewZoomtofit2()
                     except Exception:
@@ -4013,6 +4024,8 @@ def extract_model_data(source=None, note="", fast=False, strict=False, batch=Fal
                     capture_view(view["name"], path)
             except Exception:
                 pass
+
+        metadata["measurement_view_rolls_deg"] = measurement_rolls
 
         # 固定后等轴测：始终从标准 ISO 旋转半周，不沿用运行前的任意视角。
         back_iso_path = os.path.normpath(os.path.join(output_dir, "temp_view_back_iso.png"))
