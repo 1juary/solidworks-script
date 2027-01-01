@@ -131,33 +131,48 @@ class AdaptiveBoardTests(unittest.TestCase):
         # Roll may make X point very slightly upward; that must not reject it.
         self.assertLess(vectors["X"][1], 0)
 
-    def test_user_annotated_orientation_is_directly_projected_from_camera_rows(self):
-        # The oriented camera at annotation time: its rows project directly to
-        # red X up-left, green Y up-right and blue Z left-near-horizontal.
-        matrix = [-0.622904284, 0.292283026, 0.725645152,
+    def test_native_rolled_solidworks_triad_projects_camera_rows_directly(self):
+        # Orientation3 measured from the native SolidWorks viewport. Its colored
+        # arrows were pixel-segmented: X left, Y up-right and Z right-down.
+        matrix = [-0.749969893, 0.040786293, -0.660213328,
                   0.222565525, 0.955461727, -0.193797513,
-                  -0.749969893, 0.040786293, -0.660213328]
+                  0.622904284, -0.292283026, -0.725645152]
         axes = board.axis_projections(matrix)
         expected = {
-            "X": (-.905293, -.424787, .688069),
+            "X": (-.998524, -.054304, .751078),
             "Y": (.226867, -.973926, .981042),
-            "Z": (-.998524, -.054304, .751078),
+            "Z": (.905293, .424787, .688069),
         }
         for name, (dx, dy, length) in axes.items():
             ux, uy, magnitude = expected[name]
             self.assertAlmostEqual(dx/magnitude, ux, places=5)
             self.assertAlmostEqual(dy/magnitude, uy, places=5)
             self.assertAlmostEqual(length, magnitude, places=5)
-        # The user's annotation: red X up-left, green Y up-right, blue Z left.
+        # Native SolidWorks directions, including the foreshortened Z axis.
         self.assertLess(axes["X"][0], 0)
         self.assertLess(axes["X"][1], 0)
         self.assertGreater(axes["Y"][0], 0)
         self.assertLess(axes["Y"][1], 0)
-        self.assertLess(axes["Z"][0], 0)
+        self.assertGreater(axes["Z"][0], 0)
+        self.assertGreater(axes["Z"][1], 0)
         self.assertTrue(board.is_oblique_view(matrix))
 
-    def test_tilted_triad_renders_axes_in_expected_quadrants_and_separates_labels(self):
+    def test_native_rolled_triad_renders_in_the_pixel_sampled_quadrants(self):
         from sw_extract_info import load_font
+        matrix = [-0.749969893, 0.040786293, -0.660213328,
+                  0.222565525, 0.955461727, -0.193797513,
+                  0.622904284, -0.292283026, -0.725645152]
+        image = Image.new("RGB", (300, 300), "white")
+        board.triad(image, matrix, 150, 150, 1, load_font(24, True))
+        rgb = {name: tuple(int(board.AXIS[name][i:i+2], 16) for i in (1, 3, 5))
+               for name in "XYZ"}
+        self.assertEqual(image.getpixel((132, 149)), rgb["X"])
+        self.assertEqual(image.getpixel((154, 132)), rgb["Y"])
+        self.assertEqual(image.getpixel((166, 158)), rgb["Z"])
+
+    def test_tilted_triad_separates_labels_without_moving_arrows(self):
+        from sw_extract_info import load_font
+        # Synthetic stress pose where X and Z both project onto the left.
         matrix = [-0.622904284, 0.292283026, 0.725645152,
                   0.222565525, 0.955461727, -0.193797513,
                   -0.749969893, 0.040786293, -0.660213328]
@@ -168,7 +183,6 @@ class AdaptiveBoardTests(unittest.TestCase):
         self.assertEqual(image.getpixel((134, 142)), rgb["X"])
         self.assertEqual(image.getpixel((154, 132)), rgb["Y"])
         self.assertEqual(image.getpixel((132, 149)), rgb["Z"])
-        # Z moved outward along its own ray to avoid X's left-side label.
         self.assertEqual(image.getpixel((107, 130)), rgb["X"])
         self.assertEqual(image.getpixel((89, 147)), rgb["Z"])
 
