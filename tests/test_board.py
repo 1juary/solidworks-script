@@ -115,6 +115,32 @@ class AdaptiveBoardTests(unittest.TestCase):
                      -0.707106781, -0.408204056, 0.577381545]
         self.assertFalse(board.is_rear_oblique(front_iso))
 
+    def test_dashed_ray_preserves_equal_dash_and_gap_lengths(self):
+        image = Image.new("RGB", (50, 30), "white")
+        board.draw_dashed_ray(ImageDraw.Draw(image), (10, 15), (1, 0), 25, 5, 4,
+                              (200, 50, 50), width=1)
+        painted = [x for x in range(50) if image.getpixel((x, 15)) != (255, 255, 255)]
+        self.assertEqual(painted, [10, 11, 12, 13, 14, 15,
+                                   19, 20, 21, 22, 23, 24,
+                                   28, 29, 30, 31, 32, 33])
+
+    def test_triad_adds_lighter_dashed_negative_axes_on_far_side(self):
+        from sw_extract_info import load_font
+        front_iso = [0.707106781, -0.408204056, 0.577381545,
+                     0, 0.816540812, 0.577287712,
+                     -0.707106781, -0.408204056, 0.577381545]
+        image = Image.new("RGB", (300, 300), "white")
+        board.triad(image, front_iso, 150, 150, 1, load_font(24, True))
+        pixels = set(image.getdata())
+        for name in "XYZ":
+            tint = board._tinted(board.AXIS[name], .56)
+            self.assertIn(tint, pixels, name)
+            # The negative helpers are visibly lighter than positive axes/text.
+            self.assertGreater(sum(tint), 400)
+        # Opposite X is left-up from the origin, Z right-up and Y straight down.
+        self.assertEqual(image.getpixel((131, 139)), board._tinted(board.AXIS["X"], .56))
+        self.assertEqual(image.getpixel((150, 172)), board._tinted(board.AXIS["Y"], .56))
+
     def test_chain_leaders_use_elbows_above_station_ticks(self):
         # Midpoints from the Z chain in the 2027-01-01 left-view report.
         anchors, targets = [709, 775, 831], [660, 776, 892]

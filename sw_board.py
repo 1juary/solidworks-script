@@ -102,6 +102,24 @@ def is_rear_oblique(matrix):
             x[0] < -.45 and z[0] > .45 and x[1] > -.05 and z[1] > -.05)
 
 
+def _tinted(color, strength):
+    """Blend an axis colour toward white for a subdued auxiliary line."""
+    rgb = tuple(int(color[i:i+2], 16) for i in (1, 3, 5))
+    return tuple(round(channel * strength + 255 * (1 - strength)) for channel in rgb)
+
+
+def draw_dashed_ray(draw, origin, direction, length, dash, gap, fill, width=1):
+    """Draw equal dashes from an origin along a unit screen direction."""
+    ox, oy = origin
+    ux, uy = direction
+    start = 0.0
+    while start < length - 1e-9:
+        stop = min(length, start + dash)
+        draw.line([(ox + ux*start, oy + uy*start),
+                   (ox + ux*stop, oy + uy*stop)], fill=fill, width=width)
+        start += dash + gap
+
+
 def triad(canvas, matrix, cx, cy, scale, font):
     axes = axis_projections(matrix)
     if len(axes) != 3:
@@ -114,6 +132,11 @@ def triad(canvas, matrix, cx, cy, scale, font):
         # of drawing X, Y and Z with identical lengths in every orientation.
         ratio = length / longest
         ux, uy = dx / length, dy / length
+        # Negative axes stay behind the origin in the same projection. Lighter
+        # dashes add depth without competing with the positive arrowheads.
+        draw_dashed_ray(draw, (cx, cy), (-ux, -uy), scale*48*ratio,
+                        dash=scale*5, gap=scale*3.5,
+                        fill=_tinted(color, .56), width=max(1, round(2*scale)))
         def point(length, offset=0):
             length *= ratio
             return (cx + scale*(length*ux-offset*uy), cy + scale*(length*uy+offset*ux))
