@@ -94,6 +94,27 @@ class AdaptiveBoardTests(unittest.TestCase):
         self.assertLess(back["X"][0], 0)
         self.assertEqual(board.axis_vectors(None), {})
 
+    def test_native_rear_oblique_triad_keeps_solidworks_projection(self):
+        # Orientation3 captured from the user's real SolidWorks rear oblique view.
+        rear = [-0.7071067811865464, -0.18301270189222008, -0.6830127018922204,
+                0.0, 0.9659258262890681, -0.25881904510252135,
+                0.7071067811865488, -0.18301270189221944, -0.6830127018922181]
+        projected = board.axis_projections(rear)
+        self.assertAlmostEqual(projected["X"][0], -0.707106781, places=8)
+        self.assertAlmostEqual(projected["X"][1], 0.183012702, places=8)
+        self.assertAlmostEqual(projected["X"][2], 0.730406, places=5)
+        self.assertAlmostEqual(projected["Y"][1], -0.965925826, places=8)
+        self.assertAlmostEqual(projected["Z"][0], 0.707106781, places=8)
+        self.assertAlmostEqual(projected["Z"][1], 0.183012702, places=8)
+        self.assertTrue(board.is_rear_oblique(rear))
+        # X/Z are visibly shorter as well as flatter than Y, matching the native icon.
+        self.assertLess(projected["X"][2], projected["Y"][2] * .8)
+        self.assertLess(projected["Z"][2], projected["Y"][2] * .8)
+        front_iso = [0.707106781, -0.408204056, 0.577381545,
+                     0.0, 0.816540812, 0.577287712,
+                     -0.707106781, -0.408204056, 0.577381545]
+        self.assertFalse(board.is_rear_oblique(front_iso))
+
     def test_chain_leaders_use_elbows_above_station_ticks(self):
         # Midpoints from the Z chain in the 2027-01-01 left-view report.
         anchors, targets = [709, 775, 831], [660, 776, 892]

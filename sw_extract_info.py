@@ -3861,6 +3861,9 @@ def extract_model_data(source=None, note="", fast=False, strict=False, batch=Fal
             orientation, translation, scale = view_obj.Orientation3, view_obj.Translation3, view_obj.Scale2
             if orientation is None or translation is None or scale is None:
                 raise RuntimeError("无法备份活动视图")
+            import sw_board
+            original_matrix = list(orientation.ArrayData)
+            original_is_rear = sw_board.is_rear_oblique(original_matrix)
             restore.callback(swModel.GraphicsRedraw2)
             restore.callback(setattr, view_obj, "Translation3", translation)
             restore.callback(setattr, view_obj, "Scale2", scale)
@@ -3954,6 +3957,28 @@ def extract_model_data(source=None, note="", fast=False, strict=False, batch=Fal
                 return values
             return collect_view_projection_bounds(projection_bodies, matrix, extreme_cache, geometry_records)
 
+        original_path = os.path.normpath(os.path.join(output_dir, "temp_view_original.png"))
+        temp_files.append(original_path)
+        original_captured = False
+        if original_is_rear:
+            # The user's rear oblique view is already the orientation shown by
+            # SolidWorks' native triad. Keep that authentic image and pose
+            # instead of replacing it with a steeper synthetic reverse ISO.
+            view_matrices["Original"] = original_matrix
+            with timer.measure("view.Original.screenshot"):
+                capture_view("Original", original_path)
+            if "Original" in saved:
+                try:
+                    with timer.measure("view.Original.projection"):
+                        view_projection_bounds["Original"] = project(original_matrix)
+                    original_captured = True
+                except Exception as exc:
+                    log_progress(f"原始后轴测投影失败，改用标准后等轴测：{exc}")
+                    saved.pop("Original", None)
+                    view_matrices.pop("Original", None)
+                    while "Original" in bmp_views:
+                        bmp_views.remove("Original")
+
         for view in views:
             try:
                 with timer.measure(f"view.{view['name']}.switch"):
@@ -3989,34 +4014,35 @@ def extract_model_data(source=None, note="", fast=False, strict=False, batch=Fal
             except Exception:
                 pass
 
-        # 后等轴测
-        back_iso_path = os.path.normpath(os.path.join(output_dir, "temp_view_back_iso.png"))
-        temp_files.append(back_iso_path)
-        try:
-            with timer.measure("view.BackISO.switch"):
-                if not batch or "ISO" not in saved:
-                    swModel.ShowNamedView2("", 7)
-                view_obj.RotateAboutCenter(0.0, math.pi)
-                try:
-                    swModel.ViewZoomtofit2()
-                except Exception:
-                    pass
-                try:
-                    swModel.GraphicsRedraw2()
-                except Exception:
-                    pass
-            with timer.measure("view.BackISO.projection"):
-                try:
-                    transform = view_obj.Orientation3
-                    if transform:
-                        view_matrices["BackISO"] = list(transform.ArrayData)
-                        view_projection_bounds["BackISO"] = project(view_matrices["BackISO"])
-                except Exception:
-                    pass
-            with timer.measure("view.BackISO.screenshot"):
-                capture_view("BackISO", back_iso_path)
-        except Exception:
-            pass
+        # 用户本来就在后向斜轴测时沿用原视角；其他起始视角才合成后等轴测。
+        if not original_captured:
+            back_iso_path = os.path.normpath(os.path.join(output_dir, "temp_view_back_iso.png"))
+            temp_files.append(back_iso_path)
+            try:
+                with timer.measure("view.BackISO.switch"):
+                    if not batch or "ISO" not in saved:
+                        swModel.ShowNamedView2("", 7)
+                    view_obj.RotateAboutCenter(0.0, math.pi)
+                    try:
+                        swModel.ViewZoomtofit2()
+                    except Exception:
+                        pass
+                    try:
+                        swModel.GraphicsRedraw2()
+                    except Exception:
+                        pass
+                with timer.measure("view.BackISO.projection"):
+                    try:
+                        transform = view_obj.Orientation3
+                        if transform:
+                            view_matrices["BackISO"] = list(transform.ArrayData)
+                            view_projection_bounds["BackISO"] = project(view_matrices["BackISO"])
+                    except Exception:
+                        pass
+                with timer.measure("view.BackISO.screenshot"):
+                    capture_view("BackISO", back_iso_path)
+            except Exception:
+                pass
 
         if batch and any(view_projection_bounds.get(key) is None for key in saved):
             raise ValueError("批量投影失败或可见体变化，请重新测量")
@@ -4050,7 +4076,11 @@ def extract_model_data(source=None, note="", fast=False, strict=False, batch=Fal
 
         panel_specs = [(v["name"], v["label"]) for v in views]
         panel_specs.insert(4, ("schematic", "简化特征包络与尺寸"))
-        panel_specs.append(("BackISO", "后等轴测图"))
+        if original_captured:
+            panel_specs.append(("Original", "后轴测图 · 运行前原视角"))
+        else:
+            panel_specs.append(("BackISO", "后等轴测图"))
+        metadata["rear_view_source"] = "original_user_view" if original_captured else "synthesized_back_iso"
         panels, images = [], {}
         feature_data["view_projection_bounds"] = view_projection_bounds
         feature_data["overlay_diagnostics"] = {}
@@ -4126,7 +4156,8 @@ def extract_model_data(source=None, note="", fast=False, strict=False, batch=Fal
                     ("Right", "05_Right_右视图_原始截图.png"),
                     ("Bottom", "06_Bottom_底视图_原始截图.png"),
                     ("ISO", "07_ISO_前等轴测图_原始截图.png"),
-                    ("BackISO", "08_BackISO_后等轴测图_原始截图.png"),
+                    (("Original", "08_Original_运行前原视角_原始截图.png") if original_captured else
+                     ("BackISO", "08_BackISO_后等轴测图_原始截图.png")),
                 ]
                 for view_name, archive_filename in raw_view_archive:
                     archived_path = archive_image_file(
@@ -4154,7 +4185,8 @@ def extract_model_data(source=None, note="", fast=False, strict=False, batch=Fal
                     "Panel_06_右视图_叠加包络.png",
                     "Panel_07_前等轴测图_叠加包络.png",
                     "Panel_08_底视图_叠加包络.png",
-                    "Panel_09_后等轴测图_叠加包络.png",
+                    ("Panel_09_后轴测图_运行前原视角.png" if original_captured else
+                     "Panel_09_后等轴测图_叠加包络.png"),
                 ]
                 for panel, archive_filename in zip(panels, processed_panel_names):
                     panel_path = os.path.join(image_archive_dir, archive_filename)

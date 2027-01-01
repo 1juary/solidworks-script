@@ -1,5 +1,14 @@
 # 项目交接记录
 
+## 坐标轴朝向与原生后轴测（2027-01-01）
+
+- 用户指出最右后轴测面板的坐标轴与 SolidWorks 原生截图不同。只读采集 `IModelView.Orientation3.ArrayData` 后确认并非红/蓝轴标签写反：成品旧路径从标准 ISO 调用 `RotateAboutCenter(0, π)`，得到对称正等轴测，三轴投影长度相同，红 X、蓝 Z 均向两侧下倾约 30°；用户运行前的原生后向斜轴测矩阵为 `[-0.707106781, -0.183012702, -0.683012702; 0, 0.965925826, -0.258819045; 0.707106781, -0.183012702, -0.683012702]`，红 X 指向左略下、蓝 Z 指向右略下，约下倾 14.5°，屏幕投影长度 X/Z≈`0.730406`、Y≈`0.965926`。
+- `sw_board.axis_projections` 现在保留 SolidWorks 旋转矩阵的原始屏幕投影与缩短比例，不再把所有轴归一化成等长单位箭头；`axis_vectors` 继续提供单位方向。原生参考姿态下 X/Z 的箭头和标签间距都比 Y 短，方向与附件 SolidWorks 视口三角轴一致。
+- `sw_board.is_rear_oblique` 识别竖直、朝后的斜轴测。导出开始时若用户已在这样的视角，`extract_model_data` 在切换任何标准视图之前保存 `Original` 截图，并以同一矩阵计算投影包络；最右面板标为“后轴测图 · 运行前原视角”，不再旋转合成。用户从其他起始视角运行或原始截图/投影失败时，仍回退到原来的 `BackISO` 八视角路径。结果新增 `rear_view_source=original_user_view|synthesized_back_iso`，布局矩形、`bmp_views` 和调试归档随实际来源写为 `Original` 或 `BackISO`。
+- 首次方向核对中，视图预设探测一度改变了当前 SolidWorks 视角；已根据先前备份的原始矩阵恢复，并通过 `RotateAboutCenter(α, π)` 与 `ViewZoomtofit2` 重新对准。最终导出后只读复核：`rear=True`、红 X=`(-0.968,+0.251)`、绿 Y=`(0,-1)`、蓝 Z=`(+0.968,+0.251)`，缩放约 `7.000588`，SolidWorks 界面已目检为可见且姿态与用户原后向斜轴测一致，未保存模型。
+- 最终实机 `--batch`：`status=success`、`rear_view_source=original_user_view`、`bmp_views=Original,Front,Top,Back,Left,Right,Bottom,ISO`、`missing_views=[]`；严格尺寸与质量体积沿用同一次测量，`timings.total_ms=975.575`，其中 `view.Original.screenshot=58.793 ms`、`view.Original.projection=28.526 ms`、`view_restore=13.778 ms`。快照 `20270101_213223_全部可见_b42d1477bc` 仅供本机查看，最右面板模型与轴向已和附件参考对照。
+- 新增原生后向斜轴测投影/缩短、原始视角快照与不调用旋转合成的回归；Python 共 76 项全部通过。仅起始视角确为后向斜轴测时走原始路径，现有模拟前视角与合成 `BackISO` 路径的测试仍保留。
+
 ## 分段尺寸折线引线（2027-01-01）
 
 - 用户指出左视图 `Z 分段约值` 的三个数字与直线引线相互干扰。旧 `chain_strip` 从尺寸线上的分段中点直接斜连到拉开间距的数字中心，短线段的圆点靠近刻度箭头，斜线穿过相邻刻度，视觉上难以确认数字归属。

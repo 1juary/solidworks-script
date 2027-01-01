@@ -68,8 +68,13 @@ def content_box(image):
     return max(0, l-3), max(0, t-3), min(image.width, r+3), min(image.height, b+3)
 
 
-def axis_vectors(matrix):
-    """Positive CAD axes in screen coordinates. Pillow's Y increases downward."""
+def axis_projections(matrix):
+    """Projected positive CAD axes in screen coordinates. Pillow's Y increases downward.
+
+    SolidWorks stores the view rotation as rows. The first two components are
+    the screen projection; their magnitude is the axis foreshortening shown
+    by the native viewport triad, so it must not be normalized away here.
+    """
     if not matrix or len(matrix) < 9:
         return {}
     out = {}
@@ -77,19 +82,41 @@ def axis_vectors(matrix):
         dx, dy = matrix[i], -matrix[i+1]
         length = math.hypot(dx, dy)
         if length > 1e-8:
-            out[name] = (dx/length, dy/length)
+            out[name] = (dx, dy, length)
     return out
 
 
-def triad(canvas, matrix, cx, cy, scale, font):
+def axis_vectors(matrix):
+    """Unit screen directions of the projected positive CAD axes."""
+    return {name: (dx/length, dy/length)
+            for name, (dx, dy, length) in axis_projections(matrix).items()}
+
+
+def is_rear_oblique(matrix):
+    """Whether the user's view is already a rear, upright oblique projection."""
     vectors = axis_vectors(matrix)
     if len(vectors) != 3:
+        return False
+    x, y, z = (vectors[name] for name in "XYZ")
+    return (y[1] < -.84 and abs(y[0]) < .25 and
+            x[0] < -.45 and z[0] > .45 and x[1] > -.05 and z[1] > -.05)
+
+
+def triad(canvas, matrix, cx, cy, scale, font):
+    axes = axis_projections(matrix)
+    if len(axes) != 3:
         return
+    longest = max(length for _, _, length in axes.values())
     draw = ImageDraw.Draw(canvas)
-    for name, (dx, dy) in vectors.items():
+    for name, (dx, dy, length) in axes.items():
         color = AXIS[name]
+        # SolidWorks shortens a foreshortened axis. Preserve that cue instead
+        # of drawing X, Y and Z with identical lengths in every orientation.
+        ratio = length / longest
+        ux, uy = dx / length, dy / length
         def point(length, offset=0):
-            return (cx + scale*(length*dx-offset*dy), cy + scale*(length*dy+offset*dx))
+            length *= ratio
+            return (cx + scale*(length*ux-offset*uy), cy + scale*(length*uy+offset*ux))
         draw.line([(cx, cy), point(43)], color, max(2, round(3*scale)))
         draw.polygon([point(51), point(38, 5), point(38, -5)], fill=color)
         draw.text(point(66), name, anchor="mm", font=font, fill=color)
@@ -430,6 +457,8 @@ def annotate_segments(img, matches, scale, font):
 def compose(images, labels, matrices, dims, bounds, feature, state, title, note,
             caption_parts, missing, fast, load_font, schematic):
     rects = arrange(dims, bounds)
+    if "Original" in images and "BackISO" not in images:
+        rects["Original"] = rects.pop("BackISO")
     end = rects["schematic"][3]
     scale = 1 if fast else max(1, max((im.width for im in images.values()), default=960)/960)
     def px(n):
@@ -555,7 +584,7 @@ def compose(images, labels, matrices, dims, bounds, feature, state, title, note,
             if img is None:
                 label(mid, (t+b)/2, "未取得视图", 24, "#ae371a", anchor="mm")
             else:
-                iso = key in ("ISO", "BackISO")
+                iso = key in ("ISO", "BackISO", "Original")
                 gutter = 136 if iso else 0
                 marks = annotations.get(key, {})
                 reserve = margins.get(key, ())

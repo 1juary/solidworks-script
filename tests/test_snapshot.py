@@ -160,6 +160,27 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(r["mass_properties"]["status"], "unavailable")
         self.assertEqual(r["dim_Z"], 15)
 
+    def test_rear_oblique_preserves_users_original_picture_and_triad_pose(self):
+        matrix = [-0.7071067811865464, -0.18301270189222008, -0.6830127018922204,
+                  0.0, 0.9659258262890681, -0.25881904510252135,
+                  0.7071067811865488, -0.18301270189221944, -0.6830127018922181,
+                  0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0]
+        original = Obj(Scale2=1., Translation3=Obj(),
+                       Orientation3=Obj(ArrayData=matrix),
+                       RotateAboutCenter=lambda *args: self.fail("must not synthesize a new pose"))
+        with patch.object(self.model, "ActiveView", original):
+            result = self.export()
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(result["rear_view_source"], "original_user_view")
+        self.assertIn("Original", result["layout"]["rectangles_px"])
+        self.assertNotIn("BackISO", result["layout"]["rectangles_px"])
+        self.assertIn("view.Original.screenshot", result["timings"]["phases_ms"])
+        self.assertIn("view.Original.projection", result["timings"]["phases_ms"])
+        self.assertNotIn("view.BackISO.switch", result["timings"]["phases_ms"])
+        self.assertEqual(result["archived_image_count"], 18)
+        self.assertTrue(any("08_Original" in name for name in
+                            os.listdir(result["image_archive_dir"])))
+
     def test_fast_hidden_sheet_and_png_fallback(self):
         self.model.GetSaveFlag = True
         with patch.object(self.model, "GetBodies2", wraps=self.model.GetBodies2) as enum:
