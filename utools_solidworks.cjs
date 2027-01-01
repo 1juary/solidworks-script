@@ -34,6 +34,32 @@ function card(r) {
   ].join('\n')
 }
 
+async function presentResult(api, imagePath) {
+  let detail = ''
+  if (typeof api.shellOpenPath === 'function') {
+    try {
+      const opened = await api.shellOpenPath(imagePath)
+      // Current uTools returns '' on success; older builds may return void/true.
+      if (opened === '' || opened === undefined || opened === null || opened === true) {
+        return { mode: 'image', detail: '' }
+      }
+      detail = String(opened)
+    } catch (e) {
+      detail = String(e?.message || e)
+    }
+  }
+  if (typeof api.shellShowItemInFolder === 'function') {
+    try {
+      const shown = await api.shellShowItemInFolder(imagePath)
+      if (shown !== false) return { mode: 'folder', detail }
+      detail = detail || '无法定位到图片文件'
+    } catch (e) {
+      detail = detail || String(e?.message || e)
+    }
+  }
+  return { mode: 'copied', detail }
+}
+
 function createClient(start = spawn, idleMs = 600000, timeoutMs = 120000) {
   let child, pending, idle, tail = ''
   function stop() {
@@ -73,7 +99,7 @@ function createClient(start = spawn, idleMs = 600000, timeoutMs = 120000) {
     const cold = !child || child.exitCode !== null || child.stdin.destroyed
     clearTimeout(idle)
     tail = ''
-    let timer, result, error, received
+    let timer, result, error, received, presented = { mode: 'not_attempted', detail: '' }
     try {
       api.showNotification('正在提取多视图与包络尺寸...')
       if (cold) open()
@@ -88,11 +114,14 @@ function createClient(start = spawn, idleMs = 600000, timeoutMs = 120000) {
       received = Date.now()
       const text = card(result)
       if (api.copyText(text) === false) throw new Error('复制卡片失败')
-      if (api.shellShowItemInFolder(result.combined_image) === false) {
-        api.showNotification('卡片已复制，图片路径见卡片。')
+      presented = await presentResult(api, result.combined_image)
+      const elapsed = ((Date.now()-started)/1000).toFixed(3) + ' 秒'
+      if (presented.mode === 'image') {
+        api.showNotification('严格测量与九宫格已完成，卡片已复制，图片已打开。用时 ' + elapsed)
+      } else if (presented.mode === 'folder') {
+        api.showNotification('测量完成且卡片已复制；图片未能直接打开，已定位到文件。用时 ' + elapsed)
       } else {
-        api.showNotification('严格测量与九宫格已完成，卡片已复制。用时 ' +
-          ((Date.now()-started)/1000).toFixed(3) + ' 秒')
+        api.showNotification('测量完成且卡片已复制；自动打开失败，请按卡片中的路径查看图片。')
       }
     } catch (e) {
       error = e.message
@@ -108,7 +137,8 @@ function createClient(start = spawn, idleMs = 600000, timeoutMs = 120000) {
     }
     const timing = {at:new Date().toISOString(), cold, pid:child?.pid, run:result?.run_id,
       status:error ? 'error' : 'success', pythonMs:result?.timings?.total_ms,
-      responseMs:received && received-started, totalMs:Date.now()-started}
+      responseMs:received && received-started, totalMs:Date.now()-started,
+      presentation:presented.mode, presentationDetail:presented.detail}
     try {
       const dir = path.join(root, 'output_debug')
       fs.mkdirSync(dir, {recursive:true})
@@ -119,7 +149,7 @@ function createClient(start = spawn, idleMs = 600000, timeoutMs = 120000) {
   return {run, stop}
 }
 if (isNodeModule) {
-  module.exports = { ...createClient(), createClient, card }
+  module.exports = { ...createClient(), createClient, card, presentResult }
 } else {
   // 直接粘贴到自动化助手时，编辑器没有 CommonJS 模块变量。
   const key = Symbol.for('solidworks-script.utools.client.v2')

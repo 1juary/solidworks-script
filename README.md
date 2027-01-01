@@ -112,7 +112,7 @@
 - [历史脚本](0.Archived/2027-01-01/versions/) 中无扩展名的 v9 与归档时的正式入口内容相同，内部版本标记仍为 V8。
 - [原说明](0.Archived/2027-01-01/README.md)、[文档](0.Archived/2027-01-01/docs/)、[备份](0.Archived/2027-01-01/backups/) 和 [C++ 项目](0.Archived/2027-01-01/cpp/) 保留原内容。
 - [归档清单](0.Archived/2027-01-01/inventory.csv) 中的 Archived 路径相对于清单所在目录。
-- [uTools 模块入口](utools_solidworks.cjs) 通过常驻 Python 流式进程提取并复制卡片；`javascript_reference/` 保留本地旧参考，不纳入公开提交。
+- [uTools 模块入口](utools_solidworks.cjs) 通过常驻 Python 流式进程提取并复制卡片。完成后调用 `utools.shellOpenPath`，用系统默认图片查看器打开成品图；若旧版没有该接口、打开失败或返回错误信息，则回退到 `shellShowItemInFolder` 定位文件，仍失败时卡片路径保留可手动打开。`javascript_reference/` 保留本地旧参考，不纳入公开提交。
 
 ## 离线测试
 

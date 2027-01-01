@@ -1,5 +1,13 @@
 # 项目交接记录
 
+## uTools 自动打开成品图片（2027-01-01）
+
+- 用户反馈提取完成后目前只定位到文件夹，希望直接看到图片。`utools_solidworks.cjs` 新增 `presentResult(api, imagePath)`：优先 `await api.shellOpenPath(result.combined_image)`，由系统默认图片查看器直接打开严格测量生成的九宫格成品图。uTools 官方类型说明该 API 返回 `Promise<string>`，空字符串成功、非空字符串为错误。
+- 兼容处理同时接受旧版返回的 `undefined/null/true` 作为成功；只有在接口缺失、抛错、返回 `false` 或非空错误信息时才回退 `shellShowItemInFolder`。直接打开成功时不再打开资源管理器；回退成功通知“已定位到文件”，两级都失败仍保留已复制卡片及图片完整路径。打开/定位失败不会再被外层误判为提取失败。
+- `utools-timings.jsonl` 新增 `presentation=image|folder|copied|not_attempted` 与 `presentationDetail`，便于区分测量耗时和默认查看器打开结果。常规成功通知改为“卡片已复制，图片已打开”。
+- Node 回归新增四种展示路径：默认图片查看器成功时只调用 `shellOpenPath`；旧版缺少接口时只调用 `shellShowItemInFolder`；直接打开返回错误时回退定位；两级都失败时保留卡片路径和错误明细。原有卡片尺寸/质量/体积、真实零、未知值和缺图断言保留；`node tests/test_utools.cjs` 通过。Python 工程逻辑未改。
+- 本次变更位于 uTools 宿主导入的 JavaScript 模块，已启动的自动化宿主不会只靠 Python 空闲退出而重载；需要在 uTools 中重新加载自动化脚本或重启 uTools 后生效。没有在测试中实际启动外部看图程序，以免干扰桌面；验证的是 API 分支、异步返回和通知内容。
+
 ## 原生模型图片不变，三角轴与 XY 尺寸示意图跟随旋转（2027-01-01）
 
 - 用户最终澄清：模型展示图片不要动，让坐标轴朝向跟着模型旋转。此前用 `RollBy` 对齐 XY 会让上/下视圆形端面内部特征转成斜向，不符合需求；所有 `RollBy`、角度补偿和 `measurement_view_rolls_deg` 已从主流程删除，八个视图恢复为 SolidWorks 原生截图。
