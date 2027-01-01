@@ -50,7 +50,7 @@ class GeometryTests(legacy["EnvelopeTests"]):
 class Part:
     GetType = 1
     GetSaveFlag = False
-    ActiveView = Obj(Orientation3=Obj(ArrayData=[1,0,0,0,1,0,0,0,1]),
+    ActiveView = Obj(Scale2=1., Translation3=Obj(), Orientation3=Obj(ArrayData=[1,0,0,0,1,0,0,0,1]),
                      RotateAboutCenter=lambda *args: None)
     Extension = Obj(CreateMassProperty=lambda: Obj(Mass=.001, Volume=.000001),
                     IsExploded=lambda: (False, ""))
@@ -85,7 +85,7 @@ class SnapshotTests(unittest.TestCase):
         self.source.write_bytes(b"unchanged")
         self.model = Part(self.source)
 
-    def export(self, fail=False):
+    def export(self, fail=False, fast=False, **options):
         def save(model, path):
             if fail and path.endswith("view_1.png"):
                 return False
@@ -97,11 +97,81 @@ class SnapshotTests(unittest.TestCase):
         with patch.object(sw,"connect_solidworks",return_value=Obj(ActiveDoc=self.model)), \
              patch.object(sw,"save_current_view_png",save), patch.object(sw.time,"sleep"), \
              contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(io.StringIO()):
-            sw.extract_model_data(note="检查镜头")
+            sw.extract_model_data(note="检查镜头", fast=fast, **options)
         result = json.loads(stdout.getvalue())
         self.assertEqual(json.loads(Path(result["result_json"]).read_text("utf-8")),result)
         self.assertFalse(list(Path(result["output_dir"]).rglob("temp_*")))
         return result
+
+    def test_strict_rejects_one_failed_axis_even_with_approximate_box(self):
+        with patch.object(self.model.lens, "GetExtremePoint", return_value=(False, 0, 0, 0)):
+            failed = self.export(strict=True)
+            self.assertEqual(failed["status"], "error")
+            self.assertNotIn("dim_X", failed)
+            self.assertNotIn("dimensions_mm", failed)
+            self.assertNotIn("combined_image", failed)
+            self.assertEqual(self.export(fast=True)["snapshot"]["geometry_source"],
+                             "document_approximate_box")
+
+    def test_batch_uses_binary_points_and_checks_order(self):
+        from sw_batch import BatchBody
+        body = BatchBody("part")
+        body.extrema_mm = [0, 0, 0, 2.718281828, 4, 5]
+        inventory = Obj(GetBodies2=lambda k, visible: [body] if k == 0 else [])
+        with patch("sw_batch.measure", return_value=inventory):
+            r = self.export(batch=True, measure_only=True)
+            self.assertTrue(r["batch"] and r["strict"])
+            self.assertEqual(r["dimensions_mm"]["X"], 2.718281828)
+            self.assertEqual(r["dim_X"], 2.72)
+            body.extrema_mm[0] = 6
+            failed = self.export(batch=True, measure_only=True)
+            self.assertEqual(failed["status"], "error")
+            self.assertNotIn("dimensions_mm", failed)
+
+    def test_com_configuration_property_must_not_be_invoked(self):
+        class Dispatch:
+            _oleobj_ = object()
+            def __call__(self):
+                raise RuntimeError("default member")
+        manager = Dispatch()
+        self.assertIs(snap.read(Obj(ConfigurationManager=manager), "ConfigurationManager"), manager)
+
+    def test_hidden_body_failure_is_out_of_scope(self):
+        self.model.GetSaveFlag = True
+        with patch.object(self.model.lens, "GetExtremePoint", side_effect=AssertionError), \
+             patch.object(self.model, "ShowNamedView2") as switch:
+            r = self.export(measure_only=True)
+            self.assertTrue(r["strict"])
+            self.assertEqual(r["dimensions_mm"], dict(X=20, Y=20, Z=10))
+            switch.assert_not_called()
+
+    def test_strict_rejects_unknown_inventory(self):
+        with patch.object(self.model, "GetBodies2", side_effect=RuntimeError("busy")):
+            r = self.export(strict=True)
+        self.assertEqual(r["status"], "error")
+        self.assertNotIn("dim_Z", r)
+
+    def test_unknown_mass_is_null_and_does_not_invalidate_dimensions(self):
+        self.model.Extension = Obj(CreateMassProperty2=None, IsExploded=lambda: (False, ""))
+        r = self.export(fast=True)
+        self.assertEqual(r["status"], "success")
+        self.assertIsNone(r["mass_g"])
+        self.assertIsNone(r["volume_mm3"])
+        self.assertEqual(r["mass_properties"]["status"], "unavailable")
+        self.assertEqual(r["dim_Z"], 15)
+
+    def test_fast_hidden_sheet_and_png_fallback(self):
+        self.model.GetSaveFlag = True
+        with patch.object(self.model, "GetBodies2", wraps=self.model.GetBodies2) as enum:
+            result = self.export(fast=True)
+        self.assertEqual(enum.call_count, 4)
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(result["snapshot"]["hidden_names"], ["Lens"])
+        self.assertEqual(result["dim_Z"], 10)
+        self.assertEqual(result["bmp_views"], [])
+        self.assertEqual(result["archived_image_count"], 0)
+        self.assertEqual(result["debug_json"], "")
+        self.assertTrue(Path(result["combined_image"]).is_file())
 
     def test_two_exports_and_failure(self):
         first = self.export()

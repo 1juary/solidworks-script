@@ -49,7 +49,7 @@ class ProjectionBoundsTests(unittest.TestCase):
         first = sw.collect_view_projection_bounds(
             bodies, iso, extreme_cache=cache,
             entity_records=[record(0, bodies[0]), record(1, bodies[1])])
-        self.assertEqual([body.calls for body in bodies], [4, 4])
+        self.assertEqual([body.calls for body in bodies], [4, 0])
         second = sw.collect_view_projection_bounds(
             bodies, iso, extreme_cache=cache,
             entity_records=[record(0, bodies[0]), record(1, bodies[1])])
@@ -57,7 +57,8 @@ class ProjectionBoundsTests(unittest.TestCase):
             bodies, back_iso, extreme_cache=cache,
             entity_records=[record(0, bodies[0]), record(1, bodies[1])])
         self.assertEqual(first, second)
-        self.assertEqual([body.calls for body in bodies], [4, 4])
+        self.assertEqual(first, sw.collect_view_projection_bounds([BoxBody(b.box) for b in bodies], iso))
+        self.assertEqual([body.calls for body in bodies], [4, 0])
         self.assertAlmostEqual(third[0], -first[2])
         self.assertAlmostEqual(third[2], -first[0])
 

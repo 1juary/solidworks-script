@@ -13,6 +13,10 @@ import uuid
 def read(obj, key, *args):
     try:
         value = getattr(obj, key)
+        # pywin32 dispatch properties are callable too. Calling them invokes
+        # the default COM member and loses ConfigurationManager/ActiveConfiguration.
+        if not args and hasattr(value, "_oleobj_"):
+            return value
         return value(*args) if callable(value) else value
     except Exception:
         return None
@@ -34,12 +38,13 @@ def objects(value):
     return list(value) if isinstance(value, (list, tuple)) else [value]
 
 
-def visibility(model, kind):
+def visibility(model, kind, groups=None):
     state = dict(unit="body" if kind == 1 else "component", total=None,
                  visible=None, hidden=None, hidden_names=[], suppressed_names=[],
                  visibility_status="unknown", read_errors=[])
     try:
         if kind == 1:
+            shown_groups = []
             total = visible = 0
             for body_type in (0, 1):
                 # Match within each type. Body order may differ between calls.
@@ -51,6 +56,7 @@ def visibility(model, kind):
                     raise ValueError("可见数量超过总数")
                 total += len(bodies)
                 visible += len(shown)
+                shown_groups.append(shown)
                 if len(bodies) != len(shown):
                     names = Counter(read(b, "Name") for b in bodies)
                     active = Counter(read(b, "Name") for b in shown)
@@ -89,6 +95,8 @@ def visibility(model, kind):
             raise ValueError("不支持的文档类型")
         if not total:
             raise ValueError("未取得对象清单")
+        if kind == 1 and groups is not None:
+            groups.extend(shown_groups)
         suppressed = len(state["suppressed_names"])
         state.update(total=total, visible=visible, hidden=total-visible-suppressed,
                      visibility_status="all" if total == visible else "partial")
@@ -144,7 +152,7 @@ def resolve_imported_step(document_path, title, working_directory=None):
     return None
 
 
-def capture(model, title, kind, source=None, note="", working_directory=None):
+def capture(model, title, kind, source=None, note="", working_directory=None, groups=None, inventory=None):
     path = read(model, "GetPathName")
     document = Path(path) if path and Path(path).is_absolute() else None
     origin = None
@@ -171,7 +179,7 @@ def capture(model, title, kind, source=None, note="", working_directory=None):
                 path_source=method, document_status=status, document_modified=modified,
                 configuration=read(config, "Name"), display_state=displays[0] if displays else None,
                 exploded=exploded, note=note, export_time=datetime.now().astimezone().isoformat(),
-                **visibility(model, kind))
+                **visibility(model if inventory is None else inventory, kind, groups))
 
 
 def write_result(folder, data):
@@ -260,7 +268,7 @@ def start(state, script_dir):
     raise OSError("无法创建独立快照 " + " | ".join(reasons))
 
 
-def caption(state, token):
+def caption_parts(state, token):
     label = {"all":"全部可见", "partial":"部分可见", "unknown":"可见性未知"}[state["visibility_status"]]
     unit = "体" if state["unit"] == "body" else "组件"
     if state["total"] is not None:
@@ -269,4 +277,8 @@ def caption(state, token):
             label += f"  压缩 {len(state['suppressed_names'])}"
     status = {"unsaved":"未保存文档", "modified":"有未保存修改", "saved":"已保存",
               "unknown":"保存状态未知"}[state["document_status"]]
-    return f"{label}  |  {status}  |  {state['export_time'][:19].replace('T',' ')}  |  {token}"
+    return label, status, state["export_time"][:19].replace("T", " "), token
+
+
+def caption(state, token):
+    return "  |  ".join(caption_parts(state, token))

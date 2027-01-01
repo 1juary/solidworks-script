@@ -1,5 +1,71 @@
 # SolidWorks 模型信息与包络提取
 
+## 自适应视图排版
+
+标准导出和快速预览都保留八个模型视角和一张简化包络图。脚本按各对正交视图的投影宽高选主视图，优先放大投影面积最大的一对，并根据长宽比选择并排或上下排列。快速模式画布宽 2048 px，高度随布局调整。各视图等比缩放，视图之间不保证同比例，请以页首尺寸和 JSON 的 dimensions_mm 为准。
+
+红 X、绿 Y、蓝 Z 箭头表示对应等轴测图的正轴方向。简化包络只列主显示轴分段约值，分段和整体尺寸独立舍入。标准导出仍在 debug 中保存详细标注图。result.json 的 layout 记录成品尺寸和各区域像素坐标。布局实现位于 sw_board.py。uTools 无需换代码，已启动的连续进程需在退出后才会加载新版。
+
+
+## 严格测量与批量加速（2027-01-01）
+
+```powershell
+.\.venv\Scripts\python.exe .\sw_extract_info.py --strict
+.\.venv\Scripts\python.exe .\sw_extract_info.py --batch
+.\.venv\Scripts\python.exe .\sw_extract_info.py --batch --measure-only
+.\.venv\Scripts\python.exe .\sw_extract_info.py --batch --stream
+```
+
+- 无参数仍按原方式运行。只加 `--strict` 保留标准图片和调试文件，可配合 `--fast`。严格模式只接受零件可见实体体和曲面体的完整六向极值。清单不可靠、体数不符、极值失败或装配体会返回 error，不发布 XYZ。读取结果先检查 status。旧字段 dim_X/Y/Z 保留两位小数，dimensions_mm.X/Y/Z 为未经显示舍入的毫米值。严格范围限于整体坐标轴包络，不能证明加工公差或简化台阶准确；质量与体积见下节。
+- `--batch` 隐含严格和快速模式，通过 sw_batch.py 生成临时 .swb 宏，在 SolidWorks 内调用 GetExtremePoint，以二进制双精度返回数据。不会修改宏安全设置。若宏不可用，改用 `--strict --fast`。快速预览使用 960×540 BMP，保留九宫格，省略调试归档。
+- `--measure-only` 隐含严格模式，只返回和保存测量 JSON，不操作视角。可不加 --batch。
+- `--stream` 通过标准输入逐行接收 export，每行返回一份 JSON。输入 quit 或关闭输入结束。重复使用 Python 进程，每次重新读取活动模型，无几何结果缓存。原有单次调用不会自动进入此模式。
+- 操作时请保持活动文档、配置和可见状态稳定。2027-01-01 使用 224/225 可见体的同一零件，逐体核对 1,344 个极值，全部与 Python 直接调用一致。两种快速路径的成品图仅标题栏有差异，视角和偏好恢复检查通过。
+
+| 测试方式 | 5 次墙钟耗时（秒） | 中位数 |
+|---|---|---|
+| 批量只测量，每次启动 Python 到退出 | 0.469 / 0.492 / 0.478 / 0.446 / 0.468 | 0.469 |
+| 批量九宫格，每次启动 Python 到退出 | 1.112 / 1.047 / 1.060 / 0.971 / 1.043 | 1.047 |
+| 批量九宫格，进程内连续请求到收到 JSON | 0.755 / 0.768 / 0.851 / 0.742 / 0.798 | 0.768 |
+
+连续模式首条含启动 0.933 秒，单独统计。独立启动九宫格仍有 4/5 超过 1 秒。以上为单个已打开模型的样本，不代表大型模型或其他配置。以下为早期记录。
+
+## 质量、体积与未知值（2027-01-01）
+
+完整导出（不带 `--measure-only`）读取 SolidWorks 物性，并在 `mass_properties` 中报告读取状态。成功时使用系统单位米、千克计算，再换算成卡片单位；零件通过 `IMassProperty2.IncludeHiddenBodiesOrComponents=false` 只统计可见体。
+
+```json
+"mass_properties": {
+  "status": "ok",
+  "api": "IMassProperty2",
+  "scope": "visible_bodies",
+  "include_hidden": false,
+  "mass_g": 0.965816,
+  "volume_mm3": 965.816433,
+  "density_g_cm3": 1.0,
+  "surface_area_mm2": 2017.94136,
+  "center_of_mass_mm": [7.089798, 10.425658, -0.926054],
+  "reason": ""
+}
+```
+
+- 上例是 225/225 可见体的实机样本，`mass_properties` 阶段约 9.5 ms。质量取决于模型的材料和密度设置；API 数值可读不等于材料已被有意设置。
+- `mass_g`、`volume_mm3` 为兼容字段，与 `mass_properties` 内数值一致。对象缺失、读取失败或单位/范围无法确认时为 `null` 并带原因，仍可成功导出已经严格确认的包络尺寸；不要把 `null` 转成零。API 成功返回的真实 `0.0` 保留为零。
+- `--measure-only` 为保持纯测量快速路径而不请求物性，状态为 `not_requested`。只有缺少 `IMassProperty2` 的旧版 SolidWorks 才回退 `IMassProperty`，此时 `scope=document_default` 并给出范围警告，隐藏对象可能计入，官方 uTools 卡片会显示“未确认”。
+- 官方 [uTools 入口](utools_solidworks.cjs) 只接受严格包络、八视图完整且物性状态、范围为 `visible_bodies` 的结果；卡片中的 0 g 或 0 mm³ 是已读取的零值，`null`、失败或旧接口范围不明显示“未确认”。
+
+
+
+## 快速预览与标准导出（2027-01-01 实测更新）
+
+已打开模型时运行 ` .\.venv\Scripts\python.exe .\sw_extract_info.py --fast `。快速模式保留可见体精确极值、特征分析、九宫格和 result.json。每个视角优先用 960×540 BMP，失败回退到标准 PNG。构图可能改变，跳过调试图片、调试 JSON 和仅供调试的逐体名称及近似框（极值失败仍读近似框）。通过 capture_mode、bmp_views、missing_views 和 snapshot.geometry_source 核对输出。无参数调用仍为标准导出，保留调试文件。
+
+在同一已打开的 225/225 可见零件上，从启动 Python 子进程至退出，最后五次快速模式为 2.869、2.778、2.696、2.707、2.693 秒，均无截图回退或缺图。标准模式单次 5.405 秒。两种模式尺寸均为 22.72 × 20.72 × 10.27 mm。未验证部分隐藏、大型装配体或首次生成 COM 缓存的耗时。该早期样本的物性零值来自已修复的 COM 调用错误，新版结果见上节。
+
+两种模式都复用可见体枚举，使用 CommandInProgress，按精确包围盒投影上限筛选斜向极值候选，取消固定等待，临时关闭视图动画并恢复视图与所改偏好。运行期间请避免手动切换文档或调整视角。
+
+
+
 在 SolidWorks 中打开模型，在项目根目录运行正式入口。
 
 ```powershell
@@ -35,6 +101,7 @@
 - [历史脚本](0.Archived/2027-01-01/versions/) 中无扩展名的 v9 与归档时的正式入口内容相同，内部版本标记仍为 V8。
 - [原说明](0.Archived/2027-01-01/README.md)、[文档](0.Archived/2027-01-01/docs/)、[备份](0.Archived/2027-01-01/backups/) 和 [C++ 项目](0.Archived/2027-01-01/cpp/) 保留原内容。
 - [归档清单](0.Archived/2027-01-01/inventory.csv) 中的 Archived 路径相对于清单所在目录。
+- [uTools 模块入口](utools_solidworks.cjs) 通过常驻 Python 流式进程提取并复制卡片；`javascript_reference/` 保留本地旧参考，不纳入公开提交。
 
 ## 离线测试
 
@@ -43,3 +110,5 @@
 ```powershell
 .\.venv\Scripts\python.exe -B -m unittest discover -s tests -q
 ```
+
+Node 可用时运行 `node tests/test_utools.cjs` 验证卡片对已知值、真实零值、未知值和缺图的处理。

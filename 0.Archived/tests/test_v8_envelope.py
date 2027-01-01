@@ -65,7 +65,7 @@ class EnvelopeTests(unittest.TestCase):
         class Document(Part):
             GetTitle = 'integration.sldprt'
             GetType = 1
-            ActiveView = SimpleNamespace(
+            ActiveView = SimpleNamespace(Scale2=1., Translation3=SimpleNamespace(),
                 Orientation3=SimpleNamespace(ArrayData=[1,0,0,0,1,0,0,0,1]),
                 RotateAboutCenter=lambda *args: None)
             Extension = SimpleNamespace(CreateMassProperty=lambda: SimpleNamespace(Mass=0.001,Volume=0.000001))

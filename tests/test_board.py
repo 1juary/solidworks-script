@@ -1,0 +1,95 @@
+import itertools
+import unittest
+
+from PIL import Image, ImageDraw
+
+import sw_board as board
+
+
+class AdaptiveBoardTests(unittest.TestCase):
+    def test_overall_dimensions_follow_true_view_axes(self):
+        mats = {"Front": [1,0,0,0,1,0,0,0,1],
+                "Right": [0,0,1,0,1,0,-1,0,0],
+                "Left": [0,0,-1,0,1,0,1,0,0]}
+        self.assertEqual(board.dimension_views(mats, mats), {
+            "Front": {"horizontal":"X", "vertical":"Y"}, "Right":{"horizontal":"Z"}})
+        self.assertEqual(board.dimension_views(mats, {"Front","Left"})["Left"], {"horizontal":"Z"})
+        self.assertEqual(board.dimension_views({"Front":[.707,.707,0,-.707,.707,0,0,0,1]},
+                                                {"Front"}), {})
+
+    def test_extension_lines_preserve_model_pixels(self):
+        from sw_extract_info import load_font
+        im = Image.new("RGB", (400,400), "white")
+        draw = ImageDraw.Draw(im)
+        draw.rectangle((125,205,345,320), fill="green")
+        draw.rectangle((155,125,230,315), fill="blue")
+        original = im.copy()
+        for vertical, axis in ((True,"Y"), (False,"X")):
+            board.dimension_strip(im, (90,90,380,380), (125,125,345,320),
+                                  vertical, axis, 22.73, 1, load_font)
+        self.assertNotEqual(im.getpixel((345,170)), (255,255,255))
+        for region in ((125,205,346,321),(155,125,231,316)):
+            self.assertEqual(im.crop(region).tobytes(), original.crop(region).tobytes())
+
+    def test_dimensions_join_split_edges_and_keep_measured_stations(self):
+        segments = [dict(start=-8, end=-1.616), dict(start=-1.616, end=0),
+                    dict(start=0, end=2.299)]
+        edges = [((3,0,-8), (3,0,-1.611)), ((8,0,0), (8,0,-1)),
+                 ((8,0,-1.611), (8,0,-1)), ((5,0,0), (5,0,2.299)),
+                 ((99,0,-8), (99,0,2.299))]
+        marks = board.segment_edges("Z", segments, edges, lambda x,y,z: (x,z), (4,0))
+        self.assertEqual([m[0][0] for m in marks], [3,8,5])
+        self.assertEqual(marks[1][1], (8,-1.616))
+        self.assertEqual(marks[1][2], (8,0))
+        self.assertEqual(marks[2][3], 2.299)
+
+    def test_dimensions_do_not_attach_across_gap_or_unrelated_line(self):
+        edges = [((0,0,0),(1,0,0)), ((1.5,0,0),(2,0,0)), ((0,1,0),(5,1,0))]
+        self.assertEqual(board.segment_edges("X", [dict(start=0,end=2)], edges,
+                                             lambda x,y,z: (x,y), (1,0)), [])
+
+    def test_whole_board_tiled_without_overlap(self):
+        for sides in [(22.72, 20.72, 10.27), (12, 12, 12), (100, 15, 1),
+                      (10, 0, 8), (60, 12, 12), (15, 10, 0.02)]:
+            for dims in itertools.permutations(sides):
+                with self.subTest(dims=dims):
+                    slots = board.arrange(dims, {})
+                    self.assertEqual(len(slots), 9)
+                    area = 0
+                    for l, t, r, b in slots.values():
+                        self.assertTrue(0 <= l < r <= 2048)
+                        self.assertTrue(158 <= t < b <= slots["schematic"][3])
+                        area += (r-l)*(b-t)
+                    for a, b in itertools.combinations(slots.values(), 2):
+                        self.assertTrue(a[2] <= b[0] or b[2] <= a[0] or
+                                        a[3] <= b[1] or b[3] <= a[1])
+                    self.assertEqual(area, 2048*(slots["schematic"][3]-158))
+
+    def test_large_face_and_long_profile(self):
+        for dims, first in [((22,20,10),"Front"), ((20,1,16),"Top"), ((2,12,20),"Left")]:
+            self.assertEqual(board.arrange(dims,{})[first][:2], (0,158))
+        long = board.arrange((100,10,8),{})
+        self.assertEqual(long["Front"][3], long["Back"][1])
+        self.assertEqual(long["Front"][0], long["Back"][0])
+
+    def test_actual_projection_overrides_default_orientation(self):
+        projected = {"Front": (0,0,2,3), "Top": (0,0,2,30), "Left": (0,0,30,3)}
+        slots = board.arrange((30,3,2), projected)
+        self.assertEqual(slots["Left"][:2], (0,158))
+
+    def test_trim_keeps_detached_parts_and_blue_edges(self):
+        image = Image.new("RGB", (320,180), "white")
+        draw = ImageDraw.Draw(image)
+        draw.rectangle((70,50,200,130),fill="green")
+        draw.point((280,13),fill="blue")
+        l,t,r,b = board.content_box(image)
+        self.assertTrue(0 < l < 70 and 0 < t < 13 and 280 < r < 320 and 130 < b < 180)
+
+    def test_axes_follow_view_reversal_and_screen_y(self):
+        front = board.axis_vectors([1,-.5,0, 0,1,0, -1,-.5,0])
+        back = board.axis_vectors([-1,-.5,0, 0,1,0, 1,-.5,0])
+        self.assertEqual(front["Y"], (0,-1))
+        self.assertEqual(front["X"], back["Z"])
+        self.assertGreater(front["X"][0], 0)
+        self.assertLess(back["X"][0], 0)
+        self.assertEqual(board.axis_vectors(None), {})
