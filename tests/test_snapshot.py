@@ -161,9 +161,10 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(r["dim_Z"], 15)
 
     def test_rear_oblique_preserves_users_original_picture_and_triad_pose(self):
-        matrix = [-0.7071067811865464, -0.18301270189222008, -0.6830127018922204,
-                  0.0, 0.9659258262890681, -0.25881904510252135,
-                  0.7071067811865488, -0.18301270189221944, -0.6830127018922181,
+        # Rolled real view: X tilts slightly up and Y tilts right as well.
+        matrix = [-0.749969893, 0.040786293, -0.660213328,
+                  0.222565525, 0.955461727, -0.193797513,
+                  0.622904284, -0.292283026, -0.725645152,
                   0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0]
         original = Obj(Scale2=1., Translation3=Obj(),
                        Orientation3=Obj(ArrayData=matrix),

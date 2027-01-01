@@ -93,13 +93,18 @@ def axis_vectors(matrix):
 
 
 def is_rear_oblique(matrix):
-    """Whether the user's view is already a rear, upright oblique projection."""
-    vectors = axis_vectors(matrix)
-    if len(vectors) != 3:
+    """Whether the user's view is already a rear oblique projection.
+
+    Roll is intentionally unrestricted: orbiting SolidWorks can tilt all three
+    projected axes, while the camera remains behind the model. Projected
+    lengths are invariant under that roll; the depth column's sign identifies
+    the rear side. Requiring three visible projections excludes flat views.
+    """
+    projections = axis_projections(matrix)
+    if len(projections) != 3 or min(length for _, _, length in projections.values()) < .08:
         return False
-    x, y, z = (vectors[name] for name in "XYZ")
-    return (y[1] < -.84 and abs(y[0]) < .25 and
-            x[0] < -.45 and z[0] > .45 and x[1] > -.05 and z[1] > -.05)
+    depth = sum(matrix[i] for i in (2, 5, 8))
+    return depth < -.25
 
 
 def _tinted(color, strength):

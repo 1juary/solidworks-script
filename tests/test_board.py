@@ -115,6 +115,22 @@ class AdaptiveBoardTests(unittest.TestCase):
                      -0.707106781, -0.408204056, 0.577381545]
         self.assertFalse(board.is_rear_oblique(front_iso))
 
+    def test_rear_oblique_detection_allows_all_three_axes_to_roll(self):
+        # Actual SolidWorks view after the user orbited it: even Y tilts right.
+        rolled = [-0.749969893, 0.040786293, -0.660213328,
+                  0.222565525, 0.955461727, -0.193797513,
+                  0.622904284, -0.292283026, -0.725645152]
+        vectors = board.axis_vectors(rolled)
+        self.assertAlmostEqual(vectors["X"][0], -0.998524, places=5)
+        self.assertAlmostEqual(vectors["X"][1], -0.054304, places=5)
+        self.assertGreater(vectors["Y"][0], .2)   # green Y points up-right
+        self.assertLess(vectors["Y"][1], -.9)
+        self.assertGreater(vectors["Z"][0], .9)   # blue Z points right-down
+        self.assertGreater(vectors["Z"][1], .4)
+        self.assertTrue(board.is_rear_oblique(rolled))
+        # Roll may make X point very slightly upward; that must not reject it.
+        self.assertLess(vectors["X"][1], 0)
+
     def test_dashed_ray_preserves_equal_dash_and_gap_lengths(self):
         image = Image.new("RGB", (50, 30), "white")
         board.draw_dashed_ray(ImageDraw.Draw(image), (10, 15), (1, 0), 25, 5, 4,
