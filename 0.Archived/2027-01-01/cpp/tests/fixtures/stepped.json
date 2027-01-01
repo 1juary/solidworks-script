@@ -1,0 +1,1097 @@
+{
+  "overall": [
+    0,
+    0,
+    0,
+    20,
+    10,
+    10
+  ],
+  "bodies": [
+    {
+      "index": 0,
+      "name": "Body_0",
+      "box": [
+        0,
+        0,
+        0,
+        12,
+        10,
+        10
+      ]
+    },
+    {
+      "index": 1,
+      "name": "Body_1",
+      "box": [
+        12,
+        2,
+        2,
+        20,
+        8,
+        8
+      ]
+    }
+  ],
+  "diagnostics": {},
+  "expected": {
+    "extraction_mode": "SAFE_ENVELOPE_V8",
+    "feature_axis": "X",
+    "primary_display_axis": "X",
+    "axis_scores": {
+      "X": 1.55,
+      "Y": 0.0,
+      "Z": 0.0
+    },
+    "axis_analysis": {
+      "X": {
+        "axis": "X",
+        "candidate_events": [
+          0.0,
+          12.0,
+          20.0
+        ],
+        "events": [
+          0.0,
+          12.0,
+          20.0
+        ],
+        "event_validation": [
+          {
+            "position": 12.0,
+            "left_sample": 6.0,
+            "right_sample": 16.0,
+            "left_envelope": {
+              "u_axis": "Y",
+              "v_axis": "Z",
+              "u_min": 0,
+              "u_max": 10,
+              "v_min": 0,
+              "v_max": 10,
+              "width": 10,
+              "height": 10,
+              "center_u": 5.0,
+              "center_v": 5.0,
+              "entity_indices": [
+                -1
+              ],
+              "source_body_indices": [
+                0
+              ],
+              "active_entity_count": 1,
+              "kept_entity_count": 1
+            },
+            "right_envelope": {
+              "u_axis": "Y",
+              "v_axis": "Z",
+              "u_min": 2,
+              "u_max": 8,
+              "v_min": 2,
+              "v_max": 8,
+              "width": 6,
+              "height": 6,
+              "center_u": 5.0,
+              "center_v": 5.0,
+              "entity_indices": [
+                1
+              ],
+              "source_body_indices": [
+                1
+              ],
+              "active_entity_count": 1,
+              "kept_entity_count": 1
+            },
+            "keep": true,
+            "reason": "outer_envelope_changed",
+            "support_ok": true,
+            "support_area_mm2": 100.0,
+            "support_area_ratio": 1.0,
+            "support_entity_count": 2,
+            "support_entity_indices": [
+              -1,
+              1
+            ],
+            "support_body_indices": [
+              0,
+              1
+            ],
+            "edge_change_mm": 2,
+            "edge_change_ratio": 0.2,
+            "area_change_ratio": 0.64,
+            "center_shift_ratio": 0.0,
+            "strength": 0.8,
+            "significant": true,
+            "selected_by_segment_cap": true,
+            "final_keep": true
+          }
+        ],
+        "suppressed_seam_count": 0,
+        "raw_intervals": [
+          {
+            "start": 0.0,
+            "end": 12.0,
+            "length": 12.0,
+            "u_axis": "Y",
+            "v_axis": "Z",
+            "u_min": 0,
+            "u_max": 10,
+            "v_min": 0,
+            "v_max": 10,
+            "width": 10,
+            "height": 10,
+            "center_u": 5.0,
+            "center_v": 5.0,
+            "entity_indices": [
+              -1
+            ],
+            "source_body_indices": [
+              0
+            ],
+            "active_entity_count": 1,
+            "kept_entity_count": 1
+          },
+          {
+            "start": 12.0,
+            "end": 20.0,
+            "length": 8.0,
+            "u_axis": "Y",
+            "v_axis": "Z",
+            "u_min": 2,
+            "u_max": 8,
+            "v_min": 2,
+            "v_max": 8,
+            "width": 6,
+            "height": 6,
+            "center_u": 5.0,
+            "center_v": 5.0,
+            "entity_indices": [
+              1
+            ],
+            "source_body_indices": [
+              1
+            ],
+            "active_entity_count": 1,
+            "kept_entity_count": 1
+          }
+        ],
+        "segments": [
+          {
+            "start": 0.0,
+            "end": 12.0,
+            "length": 12.0,
+            "u_axis": "Y",
+            "v_axis": "Z",
+            "u_min": 0,
+            "u_max": 10,
+            "v_min": 0,
+            "v_max": 10,
+            "width": 10,
+            "height": 10,
+            "center_u": 5.0,
+            "center_v": 5.0,
+            "entity_indices": [
+              -1
+            ],
+            "source_body_indices": [
+              0
+            ],
+            "active_entity_count": 1,
+            "kept_entity_count": 1
+          },
+          {
+            "start": 12.0,
+            "end": 20.0,
+            "length": 8.0,
+            "u_axis": "Y",
+            "v_axis": "Z",
+            "u_min": 2,
+            "u_max": 8,
+            "v_min": 2,
+            "v_max": 8,
+            "width": 6,
+            "height": 6,
+            "center_u": 5.0,
+            "center_v": 5.0,
+            "entity_indices": [
+              1
+            ],
+            "source_body_indices": [
+              1
+            ],
+            "active_entity_count": 1,
+            "kept_entity_count": 1
+          }
+        ],
+        "steps": [
+          {
+            "position": 12.0,
+            "left_segment": 0,
+            "right_segment": 1,
+            "edge_change_mm": 2,
+            "edge_change_ratio": 0.2,
+            "area_change_ratio": 0.64,
+            "center_shift_ratio": 0.0,
+            "strength": 0.8,
+            "significant": true
+          }
+        ],
+        "boundaries": [
+          0.0,
+          12.0,
+          20.0
+        ],
+        "score": 1.55,
+        "analysis_entity_indices": [
+          -1,
+          1
+        ],
+        "attributed_feature_entity_indices": [
+          1
+        ]
+      },
+      "Y": {
+        "axis": "Y",
+        "candidate_events": [
+          0.0,
+          10.0
+        ],
+        "events": [
+          0.0,
+          10.0
+        ],
+        "event_validation": [],
+        "suppressed_seam_count": 0,
+        "raw_intervals": [
+          {
+            "start": 0.0,
+            "end": 10.0,
+            "length": 10.0,
+            "u_axis": "X",
+            "v_axis": "Z",
+            "u_min": 0,
+            "u_max": 12,
+            "v_min": 0,
+            "v_max": 10,
+            "width": 12,
+            "height": 10,
+            "center_u": 6.0,
+            "center_v": 5.0,
+            "entity_indices": [
+              -1
+            ],
+            "source_body_indices": [
+              0
+            ],
+            "active_entity_count": 1,
+            "kept_entity_count": 1
+          }
+        ],
+        "segments": [
+          {
+            "start": 0.0,
+            "end": 10.0,
+            "length": 10.0,
+            "u_axis": "X",
+            "v_axis": "Z",
+            "u_min": 0,
+            "u_max": 12,
+            "v_min": 0,
+            "v_max": 10,
+            "width": 12,
+            "height": 10,
+            "center_u": 6.0,
+            "center_v": 5.0,
+            "entity_indices": [
+              -1
+            ],
+            "source_body_indices": [
+              0
+            ],
+            "active_entity_count": 1,
+            "kept_entity_count": 1
+          }
+        ],
+        "steps": [],
+        "boundaries": [
+          0.0,
+          10.0
+        ],
+        "score": 0.0,
+        "analysis_entity_indices": [
+          -1
+        ],
+        "attributed_feature_entity_indices": []
+      },
+      "Z": {
+        "axis": "Z",
+        "candidate_events": [
+          0.0,
+          10.0
+        ],
+        "events": [
+          0.0,
+          10.0
+        ],
+        "event_validation": [],
+        "suppressed_seam_count": 0,
+        "raw_intervals": [
+          {
+            "start": 0.0,
+            "end": 10.0,
+            "length": 10.0,
+            "u_axis": "X",
+            "v_axis": "Y",
+            "u_min": 0,
+            "u_max": 12,
+            "v_min": 0,
+            "v_max": 10,
+            "width": 12,
+            "height": 10,
+            "center_u": 6.0,
+            "center_v": 5.0,
+            "entity_indices": [
+              -1
+            ],
+            "source_body_indices": [
+              0
+            ],
+            "active_entity_count": 1,
+            "kept_entity_count": 1
+          }
+        ],
+        "segments": [
+          {
+            "start": 0.0,
+            "end": 10.0,
+            "length": 10.0,
+            "u_axis": "X",
+            "v_axis": "Y",
+            "u_min": 0,
+            "u_max": 12,
+            "v_min": 0,
+            "v_max": 10,
+            "width": 12,
+            "height": 10,
+            "center_u": 6.0,
+            "center_v": 5.0,
+            "entity_indices": [
+              -1
+            ],
+            "source_body_indices": [
+              0
+            ],
+            "active_entity_count": 1,
+            "kept_entity_count": 1
+          }
+        ],
+        "steps": [],
+        "boundaries": [
+          0.0,
+          10.0
+        ],
+        "score": 0.0,
+        "analysis_entity_indices": [
+          -1
+        ],
+        "attributed_feature_entity_indices": []
+      }
+    },
+    "segments": [
+      {
+        "start": 0.0,
+        "end": 12.0,
+        "length": 12.0,
+        "u_axis": "Y",
+        "v_axis": "Z",
+        "u_min": 0,
+        "u_max": 10,
+        "v_min": 0,
+        "v_max": 10,
+        "width": 10,
+        "height": 10,
+        "center_u": 5.0,
+        "center_v": 5.0,
+        "entity_indices": [
+          -1
+        ],
+        "source_body_indices": [
+          0
+        ],
+        "active_entity_count": 1,
+        "kept_entity_count": 1
+      },
+      {
+        "start": 12.0,
+        "end": 20.0,
+        "length": 8.0,
+        "u_axis": "Y",
+        "v_axis": "Z",
+        "u_min": 2,
+        "u_max": 8,
+        "v_min": 2,
+        "v_max": 8,
+        "width": 6,
+        "height": 6,
+        "center_u": 5.0,
+        "center_v": 5.0,
+        "entity_indices": [
+          1
+        ],
+        "source_body_indices": [
+          1
+        ],
+        "active_entity_count": 1,
+        "kept_entity_count": 1
+      }
+    ],
+    "entity_count": 2,
+    "body_count": 2,
+    "logical_entity_count": 2,
+    "contributor_entity_count": 2,
+    "contributor_entity_indices": [
+      -1,
+      1
+    ],
+    "entity_records": [
+      {
+        "entity_index": 0,
+        "name": "Body_0",
+        "box": [
+          0,
+          0,
+          0,
+          12,
+          10,
+          10
+        ],
+        "lengths": {
+          "X": 12,
+          "Y": 10,
+          "Z": 10
+        },
+        "center": {
+          "X": 6.0,
+          "Y": 5.0,
+          "Z": 5.0
+        },
+        "bbox_volume": 1200,
+        "bbox_volume_ratio": 0.6,
+        "cross_area": {
+          "X": 100,
+          "Y": 120,
+          "Z": 120
+        },
+        "span_ratio": {
+          "X": 0.6,
+          "Y": 1.0,
+          "Z": 1.0
+        },
+        "visible": true,
+        "record_kind": "body",
+        "member_entity_indices": [
+          0
+        ]
+      },
+      {
+        "entity_index": 1,
+        "name": "Body_1",
+        "box": [
+          12,
+          2,
+          2,
+          20,
+          8,
+          8
+        ],
+        "lengths": {
+          "X": 8,
+          "Y": 6,
+          "Z": 6
+        },
+        "center": {
+          "X": 16.0,
+          "Y": 5.0,
+          "Z": 5.0
+        },
+        "bbox_volume": 288,
+        "bbox_volume_ratio": 0.144,
+        "cross_area": {
+          "X": 36,
+          "Y": 48,
+          "Z": 48
+        },
+        "span_ratio": {
+          "X": 0.4,
+          "Y": 0.6,
+          "Z": 0.6
+        },
+        "visible": true,
+        "record_kind": "body",
+        "member_entity_indices": [
+          1
+        ]
+      }
+    ],
+    "logical_entity_records": [
+      {
+        "entity_index": 0,
+        "name": "Body_0",
+        "box": [
+          0,
+          0,
+          0,
+          12,
+          10,
+          10
+        ],
+        "lengths": {
+          "X": 12,
+          "Y": 10,
+          "Z": 10
+        },
+        "center": {
+          "X": 6.0,
+          "Y": 5.0,
+          "Z": 5.0
+        },
+        "bbox_volume": 1200,
+        "bbox_volume_ratio": 0.6,
+        "cross_area": {
+          "X": 100,
+          "Y": 120,
+          "Z": 120
+        },
+        "span_ratio": {
+          "X": 0.6,
+          "Y": 1.0,
+          "Z": 1.0
+        },
+        "visible": true,
+        "record_kind": "logical",
+        "member_entity_indices": [
+          0
+        ],
+        "merge_history": [],
+        "source_body_count": 1
+      },
+      {
+        "entity_index": 1,
+        "name": "Body_1",
+        "box": [
+          12,
+          2,
+          2,
+          20,
+          8,
+          8
+        ],
+        "lengths": {
+          "X": 8,
+          "Y": 6,
+          "Z": 6
+        },
+        "center": {
+          "X": 16.0,
+          "Y": 5.0,
+          "Z": 5.0
+        },
+        "bbox_volume": 288,
+        "bbox_volume_ratio": 0.144,
+        "cross_area": {
+          "X": 36,
+          "Y": 48,
+          "Z": 48
+        },
+        "span_ratio": {
+          "X": 0.4,
+          "Y": 0.6,
+          "Z": 0.6
+        },
+        "visible": true,
+        "record_kind": "logical",
+        "member_entity_indices": [
+          1
+        ],
+        "merge_history": [],
+        "source_body_count": 1
+      }
+    ],
+    "core_record": {
+      "entity_index": -1,
+      "name": "CORE_ENVELOPE",
+      "box": [
+        0,
+        0,
+        0,
+        12,
+        10,
+        10
+      ],
+      "lengths": {
+        "X": 12,
+        "Y": 10,
+        "Z": 10
+      },
+      "center": {
+        "X": 6.0,
+        "Y": 5.0,
+        "Z": 5.0
+      },
+      "bbox_volume": 1200,
+      "bbox_volume_ratio": 0.6,
+      "cross_area": {
+        "X": 100,
+        "Y": 120,
+        "Z": 120
+      },
+      "span_ratio": {
+        "X": 0.6,
+        "Y": 1.0,
+        "Z": 1.0
+      },
+      "visible": true,
+      "record_kind": "core",
+      "member_entity_indices": [
+        0
+      ],
+      "source_body_count": 1
+    },
+    "core_debug": {
+      "axis": "X",
+      "member_entity_indices": [
+        0
+      ],
+      "footprint_ratio": 1.0,
+      "axial_span_ratio": 0.6,
+      "bbox_volume_ratio_sum": 0.6,
+      "score": 0.8341895003862225,
+      "box_mm": [
+        0,
+        0,
+        0,
+        12,
+        10,
+        10
+      ],
+      "candidate_group_count": 6,
+      "top_candidates": [
+        {
+          "axis": "X",
+          "member_entity_indices": [
+            0
+          ],
+          "box_mm": [
+            0,
+            0,
+            0,
+            12,
+            10,
+            10
+          ],
+          "footprint_ratio": 1.0,
+          "axial_span_ratio": 0.6,
+          "bbox_volume_ratio_sum": 0.6,
+          "score": 0.8341895003862225
+        },
+        {
+          "axis": "Y",
+          "member_entity_indices": [
+            0
+          ],
+          "box_mm": [
+            0,
+            0,
+            0,
+            12,
+            10,
+            10
+          ],
+          "footprint_ratio": 0.6,
+          "axial_span_ratio": 1.0,
+          "bbox_volume_ratio_sum": 0.6,
+          "score": 0.7581895003862225
+        },
+        {
+          "axis": "Z",
+          "member_entity_indices": [
+            0
+          ],
+          "box_mm": [
+            0,
+            0,
+            0,
+            12,
+            10,
+            10
+          ],
+          "footprint_ratio": 0.6,
+          "axial_span_ratio": 1.0,
+          "bbox_volume_ratio_sum": 0.6,
+          "score": 0.7581895003862225
+        },
+        {
+          "axis": "Y",
+          "member_entity_indices": [
+            1
+          ],
+          "box_mm": [
+            12,
+            2,
+            2,
+            20,
+            8,
+            8
+          ],
+          "footprint_ratio": 0.24,
+          "axial_span_ratio": 0.6,
+          "bbox_volume_ratio_sum": 0.144,
+          "score": 0.3797209978830308
+        },
+        {
+          "axis": "Z",
+          "member_entity_indices": [
+            1
+          ],
+          "box_mm": [
+            12,
+            2,
+            2,
+            20,
+            8,
+            8
+          ],
+          "footprint_ratio": 0.24,
+          "axial_span_ratio": 0.6,
+          "bbox_volume_ratio_sum": 0.144,
+          "score": 0.3797209978830308
+        },
+        {
+          "axis": "X",
+          "member_entity_indices": [
+            1
+          ],
+          "box_mm": [
+            12,
+            2,
+            2,
+            20,
+            8,
+            8
+          ],
+          "footprint_ratio": 0.36,
+          "axial_span_ratio": 0.4,
+          "bbox_volume_ratio_sum": 0.144,
+          "score": 0.3761209978830309
+        }
+      ]
+    },
+    "feature_axis_attribution": {
+      "0": {
+        "axes": [],
+        "role": "core_member",
+        "protrusion_mm": {
+          "X": 0.0,
+          "Y": 0.0,
+          "Z": 0.0
+        }
+      },
+      "1": {
+        "axes": [
+          "X"
+        ],
+        "role": "feature",
+        "details": {
+          "X": {
+            "negative_protrusion_mm": 0.0,
+            "positive_protrusion_mm": 8,
+            "protrusion_mm": 8,
+            "total_outside_mm": 8.0,
+            "min_required_protrusion_mm": 0.6,
+            "orth_overlap": [
+              1.0,
+              1.0
+            ],
+            "projected_area_ratio_to_core": 0.36,
+            "strength": 0.3488,
+            "qualifies": true
+          },
+          "Y": {
+            "negative_protrusion_mm": 0.0,
+            "positive_protrusion_mm": 0.0,
+            "protrusion_mm": 0.0,
+            "total_outside_mm": 0.0,
+            "min_required_protrusion_mm": 0.6,
+            "orth_overlap": [
+              0.0,
+              1.0
+            ],
+            "projected_area_ratio_to_core": 0.4,
+            "strength": 0.0,
+            "qualifies": false
+          },
+          "Z": {
+            "negative_protrusion_mm": 0.0,
+            "positive_protrusion_mm": 0.0,
+            "protrusion_mm": 0.0,
+            "total_outside_mm": 0.0,
+            "min_required_protrusion_mm": 0.6,
+            "orth_overlap": [
+              0.0,
+              1.0
+            ],
+            "projected_area_ratio_to_core": 0.4,
+            "strength": 0.0,
+            "qualifies": false
+          }
+        }
+      }
+    },
+    "feature_entities_by_axis": {
+      "X": [
+        1
+      ],
+      "Y": [],
+      "Z": []
+    },
+    "grid_bounds": {
+      "X": [
+        0.0,
+        12.0,
+        20.0
+      ],
+      "Y": [
+        0.0,
+        2.0,
+        8.0,
+        10.0
+      ],
+      "Z": [
+        0.0,
+        2.0,
+        8.0,
+        10.0
+      ]
+    },
+    "grid_cells": [
+      {
+        "ix": 0,
+        "iy": 0,
+        "iz": 0,
+        "box": [
+          0.0,
+          0.0,
+          0.0,
+          12.0,
+          2.0,
+          2.0
+        ],
+        "source_entity": -1
+      },
+      {
+        "ix": 0,
+        "iy": 0,
+        "iz": 1,
+        "box": [
+          0.0,
+          0.0,
+          2.0,
+          12.0,
+          2.0,
+          8.0
+        ],
+        "source_entity": -1
+      },
+      {
+        "ix": 0,
+        "iy": 0,
+        "iz": 2,
+        "box": [
+          0.0,
+          0.0,
+          8.0,
+          12.0,
+          2.0,
+          10.0
+        ],
+        "source_entity": -1
+      },
+      {
+        "ix": 0,
+        "iy": 1,
+        "iz": 0,
+        "box": [
+          0.0,
+          2.0,
+          0.0,
+          12.0,
+          8.0,
+          2.0
+        ],
+        "source_entity": -1
+      },
+      {
+        "ix": 0,
+        "iy": 1,
+        "iz": 1,
+        "box": [
+          0.0,
+          2.0,
+          2.0,
+          12.0,
+          8.0,
+          8.0
+        ],
+        "source_entity": -1
+      },
+      {
+        "ix": 0,
+        "iy": 1,
+        "iz": 2,
+        "box": [
+          0.0,
+          2.0,
+          8.0,
+          12.0,
+          8.0,
+          10.0
+        ],
+        "source_entity": -1
+      },
+      {
+        "ix": 0,
+        "iy": 2,
+        "iz": 0,
+        "box": [
+          0.0,
+          8.0,
+          0.0,
+          12.0,
+          10.0,
+          2.0
+        ],
+        "source_entity": -1
+      },
+      {
+        "ix": 0,
+        "iy": 2,
+        "iz": 1,
+        "box": [
+          0.0,
+          8.0,
+          2.0,
+          12.0,
+          10.0,
+          8.0
+        ],
+        "source_entity": -1
+      },
+      {
+        "ix": 0,
+        "iy": 2,
+        "iz": 2,
+        "box": [
+          0.0,
+          8.0,
+          8.0,
+          12.0,
+          10.0,
+          10.0
+        ],
+        "source_entity": -1
+      },
+      {
+        "ix": 1,
+        "iy": 1,
+        "iz": 1,
+        "box": [
+          12.0,
+          2.0,
+          2.0,
+          20.0,
+          8.0,
+          8.0
+        ],
+        "source_entity": 1
+      }
+    ],
+    "grid_fallback": false,
+    "face_count": 0,
+    "merged_planes": {
+      "X": [],
+      "Y": [],
+      "Z": []
+    },
+    "cylinders": {
+      "X": [],
+      "Y": [],
+      "Z": []
+    },
+    "envelope_mode": "feature",
+    "geometry_diagnostics": {
+      "body_read": {},
+      "input_coverage": {
+        "box_mm": [
+          0,
+          0,
+          0,
+          20,
+          10,
+          10
+        ],
+        "axes": {
+          "X": {
+            "min_gap_mm": 0,
+            "max_gap_mm": 0,
+            "tolerance_mm": 0.6,
+            "matches": true
+          },
+          "Y": {
+            "min_gap_mm": 0,
+            "max_gap_mm": 0,
+            "tolerance_mm": 0.6,
+            "matches": true
+          },
+          "Z": {
+            "min_gap_mm": 0,
+            "max_gap_mm": 0,
+            "tolerance_mm": 0.6,
+            "matches": true
+          }
+        },
+        "matches": true
+      },
+      "candidate_coverage": {
+        "box_mm": [
+          0.0,
+          0.0,
+          0.0,
+          20.0,
+          10.0,
+          10.0
+        ],
+        "axes": {
+          "X": {
+            "min_gap_mm": 0.0,
+            "max_gap_mm": 0.0,
+            "tolerance_mm": 0.6,
+            "matches": true
+          },
+          "Y": {
+            "min_gap_mm": 0.0,
+            "max_gap_mm": 0.0,
+            "tolerance_mm": 0.6,
+            "matches": true
+          },
+          "Z": {
+            "min_gap_mm": 0.0,
+            "max_gap_mm": 0.0,
+            "tolerance_mm": 0.6,
+            "matches": true
+          }
+        },
+        "matches": true
+      },
+      "fallback_reason": null
+    }
+  }
+}

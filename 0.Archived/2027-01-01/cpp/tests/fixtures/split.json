@@ -1,0 +1,685 @@
+{
+  "overall": [
+    0,
+    0,
+    0,
+    20,
+    10,
+    10
+  ],
+  "bodies": [
+    {
+      "index": 0,
+      "name": "Body_0",
+      "box": [
+        0,
+        0,
+        0,
+        10,
+        10,
+        10
+      ]
+    },
+    {
+      "index": 1,
+      "name": "Body_1",
+      "box": [
+        10,
+        0,
+        0,
+        20,
+        10,
+        10
+      ]
+    }
+  ],
+  "diagnostics": {},
+  "expected": {
+    "extraction_mode": "SAFE_ENVELOPE_V8",
+    "feature_axis": "X",
+    "primary_display_axis": "X",
+    "axis_scores": {
+      "X": 0.0,
+      "Y": 0.0,
+      "Z": 0.0
+    },
+    "axis_analysis": {
+      "X": {
+        "axis": "X",
+        "candidate_events": [
+          0.0,
+          20.0
+        ],
+        "events": [
+          0.0,
+          20.0
+        ],
+        "event_validation": [],
+        "suppressed_seam_count": 0,
+        "raw_intervals": [
+          {
+            "start": 0.0,
+            "end": 20.0,
+            "length": 20.0,
+            "u_axis": "Y",
+            "v_axis": "Z",
+            "u_min": 0,
+            "u_max": 10,
+            "v_min": 0,
+            "v_max": 10,
+            "width": 10,
+            "height": 10,
+            "center_u": 5.0,
+            "center_v": 5.0,
+            "entity_indices": [
+              -1
+            ],
+            "source_body_indices": [
+              0
+            ],
+            "active_entity_count": 1,
+            "kept_entity_count": 1
+          }
+        ],
+        "segments": [
+          {
+            "start": 0.0,
+            "end": 20.0,
+            "length": 20.0,
+            "u_axis": "Y",
+            "v_axis": "Z",
+            "u_min": 0,
+            "u_max": 10,
+            "v_min": 0,
+            "v_max": 10,
+            "width": 10,
+            "height": 10,
+            "center_u": 5.0,
+            "center_v": 5.0,
+            "entity_indices": [
+              -1
+            ],
+            "source_body_indices": [
+              0
+            ],
+            "active_entity_count": 1,
+            "kept_entity_count": 1
+          }
+        ],
+        "steps": [],
+        "boundaries": [
+          0.0,
+          20.0
+        ],
+        "score": 0.0,
+        "analysis_entity_indices": [
+          -1
+        ],
+        "attributed_feature_entity_indices": []
+      },
+      "Y": {
+        "axis": "Y",
+        "candidate_events": [
+          0.0,
+          10.0
+        ],
+        "events": [
+          0.0,
+          10.0
+        ],
+        "event_validation": [],
+        "suppressed_seam_count": 0,
+        "raw_intervals": [
+          {
+            "start": 0.0,
+            "end": 10.0,
+            "length": 10.0,
+            "u_axis": "X",
+            "v_axis": "Z",
+            "u_min": 0,
+            "u_max": 20,
+            "v_min": 0,
+            "v_max": 10,
+            "width": 20,
+            "height": 10,
+            "center_u": 10.0,
+            "center_v": 5.0,
+            "entity_indices": [
+              -1
+            ],
+            "source_body_indices": [
+              0
+            ],
+            "active_entity_count": 1,
+            "kept_entity_count": 1
+          }
+        ],
+        "segments": [
+          {
+            "start": 0.0,
+            "end": 10.0,
+            "length": 10.0,
+            "u_axis": "X",
+            "v_axis": "Z",
+            "u_min": 0,
+            "u_max": 20,
+            "v_min": 0,
+            "v_max": 10,
+            "width": 20,
+            "height": 10,
+            "center_u": 10.0,
+            "center_v": 5.0,
+            "entity_indices": [
+              -1
+            ],
+            "source_body_indices": [
+              0
+            ],
+            "active_entity_count": 1,
+            "kept_entity_count": 1
+          }
+        ],
+        "steps": [],
+        "boundaries": [
+          0.0,
+          10.0
+        ],
+        "score": 0.0,
+        "analysis_entity_indices": [
+          -1
+        ],
+        "attributed_feature_entity_indices": []
+      },
+      "Z": {
+        "axis": "Z",
+        "candidate_events": [
+          0.0,
+          10.0
+        ],
+        "events": [
+          0.0,
+          10.0
+        ],
+        "event_validation": [],
+        "suppressed_seam_count": 0,
+        "raw_intervals": [
+          {
+            "start": 0.0,
+            "end": 10.0,
+            "length": 10.0,
+            "u_axis": "X",
+            "v_axis": "Y",
+            "u_min": 0,
+            "u_max": 20,
+            "v_min": 0,
+            "v_max": 10,
+            "width": 20,
+            "height": 10,
+            "center_u": 10.0,
+            "center_v": 5.0,
+            "entity_indices": [
+              -1
+            ],
+            "source_body_indices": [
+              0
+            ],
+            "active_entity_count": 1,
+            "kept_entity_count": 1
+          }
+        ],
+        "segments": [
+          {
+            "start": 0.0,
+            "end": 10.0,
+            "length": 10.0,
+            "u_axis": "X",
+            "v_axis": "Y",
+            "u_min": 0,
+            "u_max": 20,
+            "v_min": 0,
+            "v_max": 10,
+            "width": 20,
+            "height": 10,
+            "center_u": 10.0,
+            "center_v": 5.0,
+            "entity_indices": [
+              -1
+            ],
+            "source_body_indices": [
+              0
+            ],
+            "active_entity_count": 1,
+            "kept_entity_count": 1
+          }
+        ],
+        "steps": [],
+        "boundaries": [
+          0.0,
+          10.0
+        ],
+        "score": 0.0,
+        "analysis_entity_indices": [
+          -1
+        ],
+        "attributed_feature_entity_indices": []
+      }
+    },
+    "segments": [
+      {
+        "start": 0.0,
+        "end": 20.0,
+        "length": 20.0,
+        "u_axis": "Y",
+        "v_axis": "Z",
+        "u_min": 0,
+        "u_max": 10,
+        "v_min": 0,
+        "v_max": 10,
+        "width": 10,
+        "height": 10,
+        "center_u": 5.0,
+        "center_v": 5.0,
+        "entity_indices": [
+          -1
+        ],
+        "source_body_indices": [
+          0
+        ],
+        "active_entity_count": 1,
+        "kept_entity_count": 1
+      }
+    ],
+    "entity_count": 2,
+    "body_count": 2,
+    "logical_entity_count": 1,
+    "contributor_entity_count": 1,
+    "contributor_entity_indices": [
+      -1
+    ],
+    "entity_records": [
+      {
+        "entity_index": 0,
+        "name": "Body_0",
+        "box": [
+          0,
+          0,
+          0,
+          10,
+          10,
+          10
+        ],
+        "lengths": {
+          "X": 10,
+          "Y": 10,
+          "Z": 10
+        },
+        "center": {
+          "X": 5.0,
+          "Y": 5.0,
+          "Z": 5.0
+        },
+        "bbox_volume": 1000,
+        "bbox_volume_ratio": 0.5,
+        "cross_area": {
+          "X": 100,
+          "Y": 100,
+          "Z": 100
+        },
+        "span_ratio": {
+          "X": 0.5,
+          "Y": 1.0,
+          "Z": 1.0
+        },
+        "visible": true,
+        "record_kind": "body",
+        "member_entity_indices": [
+          0
+        ]
+      },
+      {
+        "entity_index": 1,
+        "name": "Body_1",
+        "box": [
+          10,
+          0,
+          0,
+          20,
+          10,
+          10
+        ],
+        "lengths": {
+          "X": 10,
+          "Y": 10,
+          "Z": 10
+        },
+        "center": {
+          "X": 15.0,
+          "Y": 5.0,
+          "Z": 5.0
+        },
+        "bbox_volume": 1000,
+        "bbox_volume_ratio": 0.5,
+        "cross_area": {
+          "X": 100,
+          "Y": 100,
+          "Z": 100
+        },
+        "span_ratio": {
+          "X": 0.5,
+          "Y": 1.0,
+          "Z": 1.0
+        },
+        "visible": true,
+        "record_kind": "body",
+        "member_entity_indices": [
+          1
+        ]
+      }
+    ],
+    "logical_entity_records": [
+      {
+        "entity_index": 0,
+        "name": "LogicalEntity_0",
+        "box": [
+          0,
+          0,
+          0,
+          20,
+          10,
+          10
+        ],
+        "lengths": {
+          "X": 20,
+          "Y": 10,
+          "Z": 10
+        },
+        "center": {
+          "X": 10.0,
+          "Y": 5.0,
+          "Z": 5.0
+        },
+        "bbox_volume": 2000,
+        "bbox_volume_ratio": 1.0,
+        "cross_area": {
+          "X": 100,
+          "Y": 200,
+          "Z": 200
+        },
+        "span_ratio": {
+          "X": 1.0,
+          "Y": 1.0,
+          "Z": 1.0
+        },
+        "visible": true,
+        "record_kind": "logical",
+        "member_entity_indices": [
+          0,
+          1
+        ],
+        "merge_history": [
+          {
+            "members_a": [
+              0
+            ],
+            "members_b": [
+              1
+            ],
+            "seam_axis": "X",
+            "seam_error_mm": 0,
+            "orth_overlap": [
+              1.0,
+              1.0
+            ],
+            "orth_span_similarity": [
+              1.0,
+              1.0
+            ],
+            "cross_area_similarity": 1.0,
+            "score": 3.0
+          }
+        ],
+        "source_body_count": 2
+      }
+    ],
+    "core_record": {
+      "entity_index": -1,
+      "name": "CORE_ENVELOPE",
+      "box": [
+        0,
+        0,
+        0,
+        20,
+        10,
+        10
+      ],
+      "lengths": {
+        "X": 20,
+        "Y": 10,
+        "Z": 10
+      },
+      "center": {
+        "X": 10.0,
+        "Y": 5.0,
+        "Z": 5.0
+      },
+      "bbox_volume": 2000,
+      "bbox_volume_ratio": 1.0,
+      "cross_area": {
+        "X": 100,
+        "Y": 200,
+        "Z": 200
+      },
+      "span_ratio": {
+        "X": 1.0,
+        "Y": 1.0,
+        "Z": 1.0
+      },
+      "visible": true,
+      "record_kind": "core",
+      "member_entity_indices": [
+        0
+      ],
+      "source_body_count": 2
+    },
+    "core_debug": {
+      "axis": "X",
+      "member_entity_indices": [
+        0
+      ],
+      "footprint_ratio": 1.0,
+      "axial_span_ratio": 1.0,
+      "bbox_volume_ratio_sum": 1.0,
+      "score": 1.0,
+      "box_mm": [
+        0,
+        0,
+        0,
+        20,
+        10,
+        10
+      ],
+      "candidate_group_count": 3,
+      "top_candidates": [
+        {
+          "axis": "X",
+          "member_entity_indices": [
+            0
+          ],
+          "box_mm": [
+            0,
+            0,
+            0,
+            20,
+            10,
+            10
+          ],
+          "footprint_ratio": 1.0,
+          "axial_span_ratio": 1.0,
+          "bbox_volume_ratio_sum": 1.0,
+          "score": 1.0
+        },
+        {
+          "axis": "Y",
+          "member_entity_indices": [
+            0
+          ],
+          "box_mm": [
+            0,
+            0,
+            0,
+            20,
+            10,
+            10
+          ],
+          "footprint_ratio": 1.0,
+          "axial_span_ratio": 1.0,
+          "bbox_volume_ratio_sum": 1.0,
+          "score": 1.0
+        },
+        {
+          "axis": "Z",
+          "member_entity_indices": [
+            0
+          ],
+          "box_mm": [
+            0,
+            0,
+            0,
+            20,
+            10,
+            10
+          ],
+          "footprint_ratio": 1.0,
+          "axial_span_ratio": 1.0,
+          "bbox_volume_ratio_sum": 1.0,
+          "score": 1.0
+        }
+      ]
+    },
+    "feature_axis_attribution": {
+      "0": {
+        "axes": [],
+        "role": "core_member",
+        "protrusion_mm": {
+          "X": 0.0,
+          "Y": 0.0,
+          "Z": 0.0
+        }
+      }
+    },
+    "feature_entities_by_axis": {
+      "X": [],
+      "Y": [],
+      "Z": []
+    },
+    "grid_bounds": {
+      "X": [
+        0.0,
+        20.0
+      ],
+      "Y": [
+        0.0,
+        10.0
+      ],
+      "Z": [
+        0.0,
+        10.0
+      ]
+    },
+    "grid_cells": [
+      {
+        "ix": 0,
+        "iy": 0,
+        "iz": 0,
+        "box": [
+          0.0,
+          0.0,
+          0.0,
+          20.0,
+          10.0,
+          10.0
+        ],
+        "source_entity": -1
+      }
+    ],
+    "grid_fallback": false,
+    "face_count": 0,
+    "merged_planes": {
+      "X": [],
+      "Y": [],
+      "Z": []
+    },
+    "cylinders": {
+      "X": [],
+      "Y": [],
+      "Z": []
+    },
+    "envelope_mode": "feature",
+    "geometry_diagnostics": {
+      "body_read": {},
+      "input_coverage": {
+        "box_mm": [
+          0,
+          0,
+          0,
+          20,
+          10,
+          10
+        ],
+        "axes": {
+          "X": {
+            "min_gap_mm": 0,
+            "max_gap_mm": 0,
+            "tolerance_mm": 0.6,
+            "matches": true
+          },
+          "Y": {
+            "min_gap_mm": 0,
+            "max_gap_mm": 0,
+            "tolerance_mm": 0.6,
+            "matches": true
+          },
+          "Z": {
+            "min_gap_mm": 0,
+            "max_gap_mm": 0,
+            "tolerance_mm": 0.6,
+            "matches": true
+          }
+        },
+        "matches": true
+      },
+      "candidate_coverage": {
+        "box_mm": [
+          0.0,
+          0.0,
+          0.0,
+          20.0,
+          10.0,
+          10.0
+        ],
+        "axes": {
+          "X": {
+            "min_gap_mm": 0.0,
+            "max_gap_mm": 0.0,
+            "tolerance_mm": 0.6,
+            "matches": true
+          },
+          "Y": {
+            "min_gap_mm": 0.0,
+            "max_gap_mm": 0.0,
+            "tolerance_mm": 0.6,
+            "matches": true
+          },
+          "Z": {
+            "min_gap_mm": 0.0,
+            "max_gap_mm": 0.0,
+            "tolerance_mm": 0.6,
+            "matches": true
+          }
+        },
+        "matches": true
+      },
+      "fallback_reason": null
+    }
+  }
+}

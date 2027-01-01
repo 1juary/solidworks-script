@@ -1,0 +1,16 @@
+# Local Python environment and caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Generated exports, screenshots, debug geometry, and compiled probes
+SW_Output/
+output_images/
+output_debug/
+output_images_v8/
+output_debug_v8/
+
+# Vendored tool binaries copied into the offline archive
+0.Archived/**/.tools/
+0.Archived/**/cpp/output/
