@@ -3953,6 +3953,7 @@ def extract_model_data(source=None, note="", fast=False, strict=False, batch=Fal
         # 仅保存各标准视图的 Orientation3，供 Pillow 在本地绘制同视角包络小窗。
         # 不会因此重新执行 V7.4 包络提取，也不会读取 Face。
         view_matrices = {}
+        view_transforms = {}
         view_projection_bounds = {}
         if projection_read.get("errors"):
             retry_read = {}
@@ -3979,21 +3980,10 @@ def extract_model_data(source=None, note="", fast=False, strict=False, batch=Fal
                 return values
             return collect_view_projection_bounds(projection_bodies, matrix, extreme_cache, geometry_records)
 
-        import sw_board
-        measurement_rolls = {}
         for view in views:
             try:
                 with timer.measure(f"view.{view['name']}.switch"):
                     swModel.ShowNamedView2("", view["id"])
-                    # Display-only compensation for imported coordinate systems
-                    # rolled about the line of sight. It changes neither model
-                    # geometry nor the global XYZ measurement basis.
-                    current = list(view_obj.Orientation3.ArrayData)
-                    roll = sw_board.measurement_roll_degrees(view["name"], current)
-                    if abs(roll) > 1e-7:
-                        # SolidWorks view rotation APIs take radians.
-                        view_obj.RollBy(math.radians(roll))
-                        measurement_rolls[view["name"]] = round(roll, 6)
                     try:
                         swModel.ViewZoomtofit2()
                     except Exception:
@@ -4009,6 +3999,10 @@ def extract_model_data(source=None, note="", fast=False, strict=False, batch=Fal
                         if transform:
                             arr = list(transform.ArrayData)
                             view_matrices[view["name"]] = arr
+                            try:
+                                view_transforms[view["name"]] = list(view_obj.Transform.ArrayData)
+                            except Exception:
+                                pass
                             view_projection_bounds[view["name"]] = project(arr)
                             if view["id"] == 7:
                                 view_matrix = arr
@@ -4024,8 +4018,6 @@ def extract_model_data(source=None, note="", fast=False, strict=False, batch=Fal
                     capture_view(view["name"], path)
             except Exception:
                 pass
-
-        metadata["measurement_view_rolls_deg"] = measurement_rolls
 
         # 固定后等轴测：始终从标准 ISO 旋转半周，不沿用运行前的任意视角。
         back_iso_path = os.path.normpath(os.path.join(output_dir, "temp_view_back_iso.png"))
@@ -4048,6 +4040,10 @@ def extract_model_data(source=None, note="", fast=False, strict=False, batch=Fal
                     transform = view_obj.Orientation3
                     if transform:
                         view_matrices["BackISO"] = list(transform.ArrayData)
+                        try:
+                            view_transforms["BackISO"] = list(view_obj.Transform.ArrayData)
+                        except Exception:
+                            pass
                         view_projection_bounds["BackISO"] = project(view_matrices["BackISO"])
                 except Exception:
                     pass
@@ -4141,7 +4137,7 @@ def extract_model_data(source=None, note="", fast=False, strict=False, batch=Fal
                 images, dict(panel_specs), view_matrices,
                 [box_len(overall_box_mm, a) for a in AXES], view_projection_bounds,
                 feature_data, state, title, note, snapshots.caption_parts(state, metadata["run_id"]),
-                missing_views, fast, load_font, sketch)
+                missing_views, fast, load_font, sketch, view_transforms=view_transforms)
             metadata["layout"] = {"mode": "eight_views" if "schematic" not in rects else "adaptive_pairs", "size_px": combined.size,
                                   "rectangles_px": rects}
 

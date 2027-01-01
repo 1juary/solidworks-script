@@ -11,18 +11,6 @@ PAIRS = (("Front", "Back"), ("Top", "Bottom"), ("Left", "Right"))
 INK, MUTED, RULE = "#152f43", "#546b7c", "#c9d5de"
 AXIS = {"X": "#cb3936", "Y": "#14834e", "Z": "#2261c6"}
 
-# Canonical SolidWorks camera right/up rows for orthographic views.
-ORTHOGRAPHIC_VIEW_AXES = {
-    "Front": ((1, 0, 0), (0, 1, 0), (0, 0, 1)),
-    "Back": ((-1, 0, 0), (0, 1, 0), (0, 0, -1)),
-    "Left": ((0, 0, -1), (0, 1, 0), (1, 0, 0)),
-    "Right": ((0, 0, 1), (0, 1, 0), (-1, 0, 0)),
-    "Top": ((1, 0, 0), (0, 0, 1), (0, -1, 0)),
-    "Bottom": ((1, 0, 0), (0, 0, -1), (0, 1, 0)),
-}
-_CANONICAL_BASES_BY_NORMAL = {basis[2]: basis for basis in ORTHOGRAPHIC_VIEW_AXES.values()}
-
-
 def arrange(dims, bounds):
     """Return rectangles in a 2048-unit coordinate space, with opposite views paired."""
     x, y, z = dims
@@ -103,39 +91,23 @@ def axis_vectors(matrix):
             for name, (dx, dy, length) in axis_projections(matrix).items()}
 
 
-def measurement_roll_degrees(view_name, matrix):
-    """Camera roll needed to align a face-on view with global axes.
+def transform_axis_projections(transform):
+    """World X/Y/Z screen vectors from IModelView.Transform.ArrayData.
 
-    The view name is deliberately ignored: after the user rotates a model,
-    SolidWorks may map a named view onto any global normal. Only the camera is
-    rolled; already aligned or oblique views return zero. Result is in degrees
-    (convert to radians for IModelView.RollBy).
+    The first 3x3 block maps model axes into view space. Its columns are the
+    projected global axes; Transform already supplies screen Y downward.
     """
-    if not matrix or len(matrix) < 9:
-        return 0.0
-    right = [float(matrix[i]) for i in (0, 1, 2)]
-    up = [float(matrix[i]) for i in (3, 4, 5)]
-    normal = [float(matrix[i]) for i in (6, 7, 8)]
-    rounded_normal = tuple(0 if abs(v) < 1e-8 else int(round(v)) for v in normal)
-    # RollBy leaves tiny numerical residue (about 6e-8) in nominally zero
-    # components even though the view is exactly face-on.
-    if any(abs(abs(a) - abs(b)) > 1e-5 for a, b in zip(normal, rounded_normal)):
-        return 0.0
-    target = _CANONICAL_BASES_BY_NORMAL.get(rounded_normal)
-    # SolidWorks RollBy rotates about the document's Z line of sight reliably.
-    # Leave side views (normals along X/Y) in their native named orientation.
-    if target is None or rounded_normal not in ((0, 0, 1), (0, 0, -1)):
-        return 0.0
-    wanted_right = target[0]
-    x = sum(a*b for a, b in zip(right, wanted_right))
-    y = sum(a*b for a, b in zip(up, wanted_right))
-    if math.hypot(x, y) < 1e-8:
-        return 0.0
-    # IModelView.RollBy applies the opposite sign to the camera rows, so the
-    # compensation equals the projected angle of the wanted right axis.
-    angle = math.degrees(math.atan2(y, x))
-    angle = (angle + 180.0) % 360.0 - 180.0
-    return 0.0 if abs(angle) < 1e-7 else angle
+    if not transform or len(transform) < 9:
+        return {}
+    out = {}
+    for column, name in enumerate("XYZ"):
+        dx, dy = float(transform[column]), float(transform[3 + column])
+        length = math.hypot(dx, dy)
+        # Near-zero projected length means the axis points into the screen;
+        # drawing a tiny arrow/label there would overlap the origin dot.
+        if length >= .02:
+            out[name] = (dx, dy, length)
+    return out
 
 
 def _tinted(color, strength):
@@ -156,9 +128,9 @@ def draw_dashed_ray(draw, origin, direction, length, dash, gap, fill, width=1):
         start += dash + gap
 
 
-def triad(canvas, matrix, cx, cy, scale, font):
-    axes = axis_projections(matrix)
-    if len(axes) != 3:
+def triad(canvas, matrix, cx, cy, scale, font, from_transform=False):
+    axes = transform_axis_projections(matrix) if from_transform else axis_projections(matrix)
+    if not axes or (not from_transform and len(axes) != 3):
         return
     longest = max(length for _, _, length in axes.values())
     draw = ImageDraw.Draw(canvas)
@@ -242,8 +214,8 @@ def dimension_views(matrices, available):
             vector = matrix[column:9:3]
             k = max(range(3), key=lambda i: abs(vector[i]))
             axis = "XYZ"[k]
-            # RollBy leaves sub-microradian-style float residue in otherwise
-            # exact orthogonal matrices.
+            # Native SolidWorks matrices carry tiny float residue in otherwise
+            # exact orthogonal views.
             if (axis not in used and abs(abs(vector[k])-1) < 1e-5
                     and all(abs(vector[i]) < 1e-5 for i in range(3) if i != k)):
                 marks.setdefault(key, {})[direction] = axis
@@ -541,8 +513,9 @@ def annotate_segments(img, matches, scale, font):
 
 
 def compose(images, labels, matrices, dims, bounds, feature, state, title, note,
-            caption_parts, missing, fast, load_font, schematic):
+            caption_parts, missing, fast, load_font, schematic, view_transforms=None):
     rects = arrange(dims, bounds)
+    axis_matrices = view_transforms or matrices
     end = rects["schematic"][3]
     scale = 1 if fast else max(1, max((im.width for im in images.values()), default=960)/960)
     def px(n):
@@ -685,7 +658,8 @@ def compose(images, labels, matrices, dims, bounds, feature, state, title, note,
                     dimension_strip(board, frame, extent, direction == "vertical", axis,
                                     dims["XYZ".index(axis)], scale, font)
                 if iso:
-                    triad(board, matrices.get(key), px(l+78), px(b-132), scale, font(24, True))
+                    triad(board, axis_matrices.get(key), px(l+78), px(b-132), scale, font(24, True),
+                          from_transform=bool(view_transforms))
         label(mid, b-35, text, 27, bold=True, anchor="mm", limit=r-l-16)
         if l:
             draw.line(pt(l,t,l,b), RULE, px(2))
