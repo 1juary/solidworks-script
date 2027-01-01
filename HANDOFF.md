@@ -1,5 +1,17 @@
 # 项目交接记录
 
+## 消除 SolidWorks 背景颜色对输出的影响（2027-01-01）
+
+- 用户反馈同一 `orbit` 模型按“三点褪色 → 单白色 → 三点褪色”切换背景后，尺寸值虽同为 `27.07 × 44.38 × 25.07 mm`，但模型排版比例、轴排列和 X/Y 尺寸线位置不同。根因不是测量漂移，而是灰色渐变背景被 `content_box`、前景扫描和配准阈值（灰度 `<249/<241`）误认为模型/标注内容：纯白背景只保留零件轮廓，三点褪色则在零件外生成一大片非白矩形，改变拟合包围盒与尺寸界线。
+- 在截图前通过 `ConfigurationManager.ActiveConfiguration.GetScene()` 读取 `ISwScene.BackgroundType`、`BackgroundTopGradientColor`、`BackgroundBottomGradientColor`。若原场景不是纯白平面背景，临时设 `BackgroundType=1`（swBackgroundType_Plain）和顶部颜色 `16777215`（白），再切视角、缩放、截图；原值全部注册到 `ExitStack`，无论成功失败都在退出时恢复。只改临时显示环境，不改零件、尺寸、质量或保存状态。
+- `result.json.capture_background` 记录 `original_type/original_top/original_bottom/applied`。当前 `orbit` 原场景为 `3/16777215/0`（图像背景，即三点褪色），导出期间 `applied=true`；真正的单白场景为 `1/16777215/0`，`applied=false`。实际返回后再次读取确认已恢复 `3/16777215/0`。
+- 实机连续三轮验证（同一文档、同一脚本 `--batch`）：
+  1. 三点褪色原场景，run `420723e05b`，全部 277/277 体，原始尺寸 `27.07426406872 × 44.38 × 25.07426406872 mm`，`capture_background.applied=true`，输出正常白底三轴尺寸；
+  2. 临时切为单白，run `b55f66b456`，`applied=false`；
+  3. 恢复三点褪色，run `3f42e7390e`，`applied=true`；
+  三轮布局均为 `Top,Bottom,Left,Right,ISO,Front,Back,BackISO`，像素比对 y=`0..1309`（标题、全部模型面板、尺寸线、三角轴）差异为 **0 像素**；仅右下角导出时间文字因运行时刻不同而变化。第三轮结束后文档背景仍保持用户的三点褪色设置。
+- 新增场景恢复回归：模拟 `BackgroundType=3`，确认截图期间切白、结果标记 `applied=true`，导出结束后三项原值全部恢复。Python 共 86 项全部通过。背景统一只作用于显示成图，XYZ 严格包络测量逻辑未改。
+
 ## uTools 自动打开成品图片（2027-01-01）
 
 - 用户反馈提取完成后目前只定位到文件夹，希望直接看到图片。`utools_solidworks.cjs` 新增 `presentResult(api, imagePath)`：优先 `await api.shellOpenPath(result.combined_image)`，由系统默认图片查看器直接打开严格测量生成的九宫格成品图。uTools 官方类型说明该 API 返回 `Promise<string>`，空字符串成功、非空字符串为错误。

@@ -3890,6 +3890,32 @@ def extract_model_data(source=None, note="", fast=False, strict=False, batch=Fal
             restore.callback(setattr, view_obj, "Translation3", translation)
             restore.callback(setattr, view_obj, "Scale2", scale)
             restore.callback(setattr, view_obj, "Orientation3", orientation)
+            # Backgrounds such as Three Point Faded are part of the bitmap.
+            # Temporarily capture on plain white so foreground detection,
+            # layout and XY dimension lines cannot see the backdrop as model.
+            background_state = {"applied": False}
+            try:
+                config = com_get(com_get(swModel, "ConfigurationManager", None),
+                                 "ActiveConfiguration", None)
+                scene = com_get(config, "GetScene", None) if config is not None else None
+                if scene is not None:
+                    original_type = com_get(scene, "BackgroundType", None)
+                    original_top = com_get(scene, "BackgroundTopGradientColor", None)
+                    original_bottom = com_get(scene, "BackgroundBottomGradientColor", None)
+                    background_state = {"original_type": original_type, "original_top": original_top,
+                                        "original_bottom": original_bottom, "applied": False}
+                    if original_type is not None and original_top is not None:
+                        if original_type != 1 or original_top != 16777215:
+                            restore.callback(setattr, scene, "BackgroundType", original_type)
+                            restore.callback(setattr, scene, "BackgroundTopGradientColor", original_top)
+                            if original_bottom is not None:
+                                restore.callback(setattr, scene, "BackgroundBottomGradientColor", original_bottom)
+                            scene.BackgroundType = 1             # swBackgroundType_Plain
+                            scene.BackgroundTopGradientColor = 16777215  # white RGB
+                            background_state["applied"] = True
+            except Exception as exc:
+                log_progress(f"临时纯白截图背景设置失败，将保留当前背景：{exc}")
+            metadata["capture_background"] = background_state
             try:
                 speed = swApp.GetUserPreferenceDoubleValue(38)  # swViewAnimationSpeed
                 if speed:

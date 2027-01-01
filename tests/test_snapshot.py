@@ -167,6 +167,25 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(r["mass_properties"]["status"], "unavailable")
         self.assertEqual(r["dim_Z"], 15)
 
+    def test_faded_background_is_temporarily_plain_white_and_restored(self):
+        class Scene:
+            BackgroundType = 3
+            BackgroundTopGradientColor = 16777215
+            BackgroundBottomGradientColor = 0
+
+        scene = Scene()
+        self.model.ConfigurationManager = Obj(ActiveConfiguration=Obj(
+            Name="Default", GetDisplayStates=["Main"], GetScene=lambda: scene))
+        result = self.export(fast=True)
+        self.assertEqual(result["status"], "success")
+        self.assertEqual(result["capture_background"], {
+            "original_type": 3, "original_top": 16777215,
+            "original_bottom": 0, "applied": True,
+        })
+        # The document's original scene is restored after capture.
+        self.assertEqual((scene.BackgroundType, scene.BackgroundTopGradientColor,
+                          scene.BackgroundBottomGradientColor), (3, 16777215, 0))
+
     def test_arbitrary_start_view_still_produces_fixed_synthesized_back_iso(self):
         # Rolled starting view must not replace the fixed last presentation panel.
         matrix = [-0.749969893, 0.040786293, -0.660213328,
