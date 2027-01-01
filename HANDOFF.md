@@ -1,5 +1,14 @@
 # 项目交接记录
 
+## 临时停用分区，仅输出 XYZ 整体测量（2027-01-01）
+
+- 分区约值与 SolidWorks 手动平面距离的差异已确认来自简化事件平均：`1.585327913 mm` 的两端是不同体端面按 `0.30 mm` 容差聚类后的平均值，不是核心两面的真实间距；核心实际厚度约 `1.605922620 mm`，界面显示 `1.61 mm`。用户决定暂时不做局部分区，只保留 X、Y、Z 三轴整体尺寸测量。
+- `CONFIG["ENABLE_PARTITION_ANALYSIS"]` 默认改为 `False`。完整导出跳过 `extract_feature_envelope`、逻辑合体、轴事件/网格、特征叠加、分段引线、简化包络示意图和 `feature_debug.json`；`feature_envelope`、`logical_merge`、`axis_analysis` 等计时不再出现。原实验代码保留，未删除。
+- 无选择时默认结果写 `partition_analysis_enabled=false`、`feature_extraction_mode=xyz_only_measurement`、`envelope_mode=xyz_only`、`feature_axis=null`，`axis_analysis` 三轴 `segment_lengths_mm` 和 `step_positions_mm` 都为空。`dim_X/Y/Z`、`dimensions_mm`、质量/体积及固定八视角保持兼容；左视图、前/后等轴测不再出现分区数字，也不再生成中央简化包络面板。
+- `--with-partitions` 可显式恢复旧的实验性分区（供后续评估平面测量时使用），默认 uTools 与普通命令均不启用。标准模式在默认关闭时归档 8 张原始视图和 8 张处理面板，共 16 张；快速模式仍不归档调试图片。
+- 2027-01-01 `--batch` 实机最终快照 `20270101_220811_全部可见_9d85d7e3f4`：`status=success`、`partition_analysis_enabled=false`、`envelope_mode=xyz_only`、`feature_extraction_mode=xyz_only_measurement`、`Z.segment_lengths_mm=[]`、`missing_views=[]`。原始尺寸为 `22.723000202707 × 20.715002714113 × 10.2747332871429 mm`，显示为 `22.72 × 20.72 × 10.27 mm`；质量 `0.965816 g`、体积 `965.816433 mm^3` 作为既有附加数据继续保留；`timings.total_ms=1572.417`，无 `feature_envelope` 阶段。
+- 本机新图已目检：仅顶部及正/右视图显示整体 X、Y、Z；左视图只有“左视图”，无 `6.390 / 1.585 / 2.299` 或分段引线；前/后等轴测轴与负向虚线、右后固定视角正常。快照回归覆盖默认八视角/16归档/空分区，并额外验证 `ENABLE_PARTITION_ANALYSIS=True` 时旧分区路径仍可显式运行。Python 共 83 项全部通过。
+
 ## 恢复固定后等轴测（2027-01-01）
 
 - 用户明确要求最右面板保持固定的“后等轴测图”，不要显示随当前操作变化的“运行前视角”。此前为了追随原生姿态引入的 `Original` 捕获、斜视角识别、原始截图入板和动态标签均已从主流程移除；`is_oblique_view` 也不再有调用方。

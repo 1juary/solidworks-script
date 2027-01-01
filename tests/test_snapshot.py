@@ -30,22 +30,28 @@ class GeometryTests(legacy["EnvelopeTests"]):
             self.assertEqual(folder.parent, Path(directory)/"SW_Output"/"integration")
             self.assertTrue(result["output_fallback"])
             self.assertEqual(Path(result["combined_image"]).parent, folder)
-            self.assertEqual(Path(result["debug_json"]).parent, folder/"debug")
+            self.assertEqual(result["debug_json"], "")
+            self.assertFalse((folder/"debug"/"feature_debug.json").exists())
             timing_keys = set(result["timings"]["phases_ms"])
             self.assertTrue({"connect", "state_capture", "output_setup", "display_preferences",
-                             "mass_properties", "geometry_read", "feature_envelope",
-                             "logical_merge", "core_attribution", "axis_analysis",
-                             "envelope_grid", "view.Front.switch", "view.Front.projection",
+                             "mass_properties", "geometry_read", "view.Front.switch", "view.Front.projection",
                              "view.Front.screenshot", "view.BackISO.screenshot", "view_restore",
                              "draw_schematic", "compose_panels", "composite_board",
-                             "combined_save", "image_archive", "debug_final_write",
-                             "manifest_write"} <= timing_keys)
+                             "combined_save", "image_archive", "manifest_write"} <= timing_keys)
+            self.assertFalse({"feature_envelope", "logical_merge", "axis_analysis",
+                              "envelope_grid", "debug_final_write"} & timing_keys)
             self.assertTrue(all(value >= 0 for value in result["timings"]["phases_ms"].values()))
-            for field in ("debug_json", "combined_image", "result_json"):
+            for field in ("combined_image", "result_json"):
                 self.assertTrue(Path(result[field]).is_file())
             self.assertTrue({"title","mass_g","volume_mm3","dim_X","dim_Y","dim_Z",
                              "feature_axis","axis_analysis","script_version"} <= result.keys())
             self.assertEqual(result["dim_Z"], 10)
+            self.assertFalse(result["partition_analysis_enabled"])
+            self.assertEqual(result["envelope_mode"], "xyz_only")
+            self.assertEqual(result["feature_extraction_mode"], "xyz_only_measurement")
+            self.assertEqual(result["axis_analysis"]["Z"]["segment_lengths_mm"], [])
+            self.assertNotIn("schematic", result["layout"]["rectangles_px"])
+            self.assertEqual(result["layout"]["mode"], "eight_views")
 
 
 class Part:
@@ -182,7 +188,7 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(len(rotations), 1)
         self.assertEqual(rotations[0][0], 0.0)
         self.assertAlmostEqual(rotations[0][1], math.pi)
-        self.assertEqual(result["archived_image_count"], 18)
+        self.assertEqual(result["archived_image_count"], 16)
         archived = os.listdir(result["image_archive_dir"])
         self.assertTrue(any("08_BackISO" in name for name in archived))
         self.assertFalse(any("Original" in name for name in archived))
@@ -203,7 +209,7 @@ class SnapshotTests(unittest.TestCase):
     def test_two_exports_and_failure(self):
         first = self.export()
         self.assertEqual(first["status"],"success",first)
-        self.assertEqual(first["archived_image_count"],18)
+        self.assertEqual(first["archived_image_count"],16)
         self.assertEqual(first["snapshot"]["visibility_status"],"all")
         self.assertEqual(first["dim_Z"],15)
         folder = Path(first["output_dir"])
@@ -223,13 +229,24 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(partial["status"],"partial")
         self.assertEqual(partial["missing_views"],["Front"])
         self.assertFalse(list(Path(partial["image_archive_dir"]).glob("01_*")))
-        with patch.object(sw,"draw_feature_envelope_schematic",side_effect=RuntimeError("stop")):
+        with patch("sw_board.compose", side_effect=RuntimeError("stop")):
             failed = self.export()
         self.assertEqual(failed["status"],"error")
-        self.assertIn("draw_schematic",failed["timings"]["phases_ms"])
+        self.assertIn("composite_board",failed["timings"]["phases_ms"])
         self.assertEqual(self.source.read_bytes(),b"unchanged")
         for path, data in saved.items():
             self.assertEqual(path.read_bytes(),data)
+
+    def test_experimental_partition_path_remains_explicitly_available(self):
+        with patch.dict(sw.CONFIG, {"ENABLE_PARTITION_ANALYSIS": True}):
+            result = self.export()
+        self.assertEqual(result["status"], "success")
+        self.assertTrue(result["partition_analysis_enabled"])
+        self.assertTrue(any(result["axis_analysis"][axis]["segment_lengths_mm"]
+                            for axis in "XYZ"))
+        self.assertTrue(Path(result["debug_json"]).is_file())
+        self.assertEqual(result["archived_image_count"], 18)
+        self.assertIn("logical_merge", result["timings"]["phases_ms"])
 
     def test_names(self):
         for a,b in [("Lens 2.8mm.step.SLDPRT","Lens 2.8mm"),("CON.stp","_CON"),

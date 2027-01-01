@@ -50,6 +50,10 @@ CONFIG = {
     # GetBodies2(0, True) 中第二个参数 True 即 VisibleOnly。
     "VISIBLE_BODIES_ONLY": True,
 
+    # 临时停用局部分区/特征包络，只展示严格 XYZ 整体包络。
+    # 代码与回归保留；需要恢复试验时可通过 --with-partitions 显式开启。
+    "ENABLE_PARTITION_ANALYSIS": False,
+
     # ---- 实体事件面 ----
     # 多个实体端面距离很近时合并为同一个候选事件面。
     "EVENT_MERGE_TOL_MM": 0.30,
@@ -3735,6 +3739,21 @@ def validate_measurement(state, kind, records, diagnostics):
         raise ValueError("严格测量要求每个可见体六方向极值均有效，拒绝近似框")
 
 
+def xyz_only_feature_data(body_count):
+    """Compatibility shape for the eight-view board without partition analysis."""
+    return {
+        "feature_axis": None,
+        "extraction_mode": "xyz_only_measurement",
+        "envelope_mode": "xyz_only",
+        "axis_analysis": {axis: {"segments": [], "steps": []} for axis in AXES},
+        "body_count": body_count,
+        "entity_count": body_count,
+        "contributor_entity_count": 0,
+        "grid_cells": [],
+        "geometry_diagnostics": {"fallback_reason": None},
+    }
+
+
 def extract_model_data(source=None, note="", fast=False, strict=False, batch=False, measure_only=False):
     strict = strict or batch or measure_only
     fast = fast or batch or measure_only
@@ -3821,6 +3840,8 @@ def extract_model_data(source=None, note="", fast=False, strict=False, batch=Fal
         dim_X = round(box_len(overall_box_mm, "X"), 2)
         dim_Y = round(box_len(overall_box_mm, "Y"), 2)
         dim_Z = round(box_len(overall_box_mm, "Z"), 2)
+        partition_enabled = bool(CONFIG.get("ENABLE_PARTITION_ANALYSIS", False))
+        metadata["partition_analysis_enabled"] = partition_enabled
 
         # --------------------------------------------------------
         if measure_only:
@@ -3836,15 +3857,19 @@ def extract_model_data(source=None, note="", fast=False, strict=False, batch=Fal
             print(json.dumps(result, ensure_ascii=False))
             return
 
-        # 1) 特征包络提取
+        # 1) 可选的特征分区。默认关闭，仅保留严格 XYZ 整体测量。
         # --------------------------------------------------------
-        with timer.measure("feature_envelope"):
-            feature_data = extract_feature_envelope(
-                swModel, overall_box_mm, geometry_records, geometry_read, timings=timer)
-        log_progress(f"V8 包络分析完成，模式：{feature_data.get('envelope_mode')}，主显示轴：{feature_data.get('primary_display_axis')}，可见 Body：{feature_data.get('entity_count', 0)}。")
+        if partition_enabled:
+            with timer.measure("feature_envelope"):
+                feature_data = extract_feature_envelope(
+                    swModel, overall_box_mm, geometry_records, geometry_read, timings=timer)
+            log_progress(f"V8 包络分析完成，模式：{feature_data.get('envelope_mode')}，主显示轴：{feature_data.get('primary_display_axis')}，可见 Body：{feature_data.get('entity_count', 0)}。")
+        else:
+            feature_data = xyz_only_feature_data(len(geometry_records))
+            log_progress("分区分析已停用；本次仅输出可见体的 XYZ 三轴整体包络测量。")
 
         debug_json_path = os.path.join(debug_dir, "feature_debug.json")
-        if CONFIG["SAVE_DEBUG_JSON"] and not fast:
+        if partition_enabled and CONFIG["SAVE_DEBUG_JSON"] and not fast:
             with timer.measure("debug_initial_write"):
                 try:
                     create_debug_json(debug_json_path, title, overall_box_mm, feature_data)
@@ -4041,15 +4066,18 @@ def extract_model_data(source=None, note="", fast=False, strict=False, batch=Fal
         # Keep the annotated engineering sheet for the standard debug archive.
         # The presentation board draws its own uncluttered, native-sized wireframe.
         import sw_board
-        schematic_path = os.path.join(output_dir, "temp_feature_envelope.png")
-        temp_files.append(schematic_path)
+        schematic_path = ""
+        if partition_enabled:
+            schematic_path = os.path.join(output_dir, "temp_feature_envelope.png")
+            temp_files.append(schematic_path)
         with timer.measure("draw_schematic"):
-            if not fast:
+            if partition_enabled and not fast:
                 draw_feature_envelope_schematic(
                     overall_box_mm, feature_data, schematic_path, base_w, base_h, view_matrix)
 
         panel_specs = [(v["name"], v["label"]) for v in views]
-        panel_specs.insert(4, ("schematic", "简化特征包络与尺寸"))
+        if partition_enabled:
+            panel_specs.insert(4, ("schematic", "简化特征包络与尺寸"))
         panel_specs.append(("BackISO", "后等轴测图"))
         # 保留字段供现有调用方读取；固定后等轴测不再随运行前视角切换。
         metadata["rear_view_source"] = "synthesized_back_iso"
@@ -4080,7 +4108,7 @@ def extract_model_data(source=None, note="", fast=False, strict=False, batch=Fal
                     panel = Image.new("RGB", (base_w, base_h), "white")
                     label += "（失败）"
                 if not fast:
-                    if key in images and key in view_matrices:
+                    if partition_enabled and key in images and key in view_matrices:
                         panel = overlay_feature_envelope_on_panel(
                             panel, overall_box_mm, feature_data, view_matrices[key],
                             view_projection_bounds.get(key))
@@ -4137,14 +4165,15 @@ def extract_model_data(source=None, note="", fast=False, strict=False, batch=Fal
                     if archived_path:
                         archived_images.append(archived_path)
 
-                # 中心简化特征包络原始示意图。
-                archived_path = archive_image_file(
-                    schematic_path,
-                    image_archive_dir,
-                    "09_简化特征包络与尺寸_原始示意图.png",
-                )
-                if archived_path:
-                    archived_images.append(archived_path)
+                # 中心简化特征包络原始示意图（仅分区实验启用时）。
+                if partition_enabled:
+                    archived_path = archive_image_file(
+                        schematic_path,
+                        image_archive_dir,
+                        "09_简化特征包络与尺寸_原始示意图.png",
+                    )
+                    if archived_path:
+                        archived_images.append(archived_path)
 
                 # 叠加蓝色包络并添加视图标签后的独立面板图。
                 processed_panel_names = [
@@ -4158,6 +4187,8 @@ def extract_model_data(source=None, note="", fast=False, strict=False, batch=Fal
                     "Panel_08_底视图_叠加包络.png",
                     "Panel_09_后等轴测图_叠加包络.png",
                 ]
+                if not partition_enabled:
+                    processed_panel_names.remove("Panel_05_简化特征包络与尺寸.png")
                 for panel, archive_filename in zip(panels, processed_panel_names):
                     panel_path = os.path.join(image_archive_dir, archive_filename)
                     try:
@@ -4270,7 +4301,10 @@ if __name__ == "__main__":
     parser.add_argument("--batch", action="store_true", help="调用临时 SolidWorks 宏批量测量，包含 --strict --fast")
     parser.add_argument("--measure-only", action="store_true", help="严格测量，仅输出 JSON，不切换视图")
     parser.add_argument("--stream", action="store_true", help="标准输入每行 export 触发一次独立导出，quit 退出")
+    parser.add_argument("--with-partitions", action="store_true", help="重新启用实验性简化特征分区（默认仅 XYZ 包络）")
     args = parser.parse_args()
+    if args.with_partitions:
+        CONFIG["ENABLE_PARTITION_ANALYSIS"] = True
     def export_current():
         extract_model_data(args.source, args.note, args.fast, args.strict, args.batch, args.measure_only)
 
