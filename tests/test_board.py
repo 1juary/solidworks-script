@@ -101,6 +101,27 @@ class AdaptiveBoardTests(unittest.TestCase):
                          .707106781, -.707106781, 0,
                          0, 0, 1]
         self.assertAlmostEqual(board.measurement_roll_degrees("Front", rolled_front), 135.0)
+        # After the user rotates the model, named views map onto different
+        # global normals. Detection must follow the matrix, not the view name.
+        rolled_top_about_z = [.707106781, .707106781, 0,
+                              -.707106781, .707106781, 0,
+                              0, 0, 1]
+        self.assertAlmostEqual(board.measurement_roll_degrees("Top", rolled_top_about_z), -45.0)
+        noisy_normal = rolled_top_about_z[:]
+        noisy_normal[6:9] = [-6.18e-8, 6.18e-8, 0.9999999999999962]
+        self.assertAlmostEqual(board.measurement_roll_degrees("Top", noisy_normal), -45.0)
+        face_on_y_rolled = [.707106781, 0, -.707106781,
+                            -.707106781, 0, -.707106781,
+                            0, 1, 0]
+        # Only the XY end-face (global Z normal) is rolled; side projections
+        # keep their native SolidWorks orientation.
+        self.assertEqual(board.measurement_roll_degrees("Front", face_on_y_rolled), 0.0)
+        # Post-RollBy matrices carry ~1e-7 residue but must still be labeled.
+        settled_top = [1.0, 1.44e-15, 2.45e-15,
+                       -1.5e-15, .9999999999999962, -8.74e-8,
+                       -2.45e-15, 8.74e-8, .9999999999999962]
+        self.assertEqual(board.dimension_views({"Top": settled_top}, {"Top"}),
+                         {"Top": {"horizontal": "X", "vertical": "Y"}})
         # Standard SolidWorks views are already aligned and need no camera roll.
         self.assertEqual(board.measurement_roll_degrees("Front", [1,0,0,0,1,0,0,0,1]), 0.0)
         self.assertEqual(board.measurement_roll_degrees("Right", [0,0,1,0,1,0,-1,0,0]), 0.0)

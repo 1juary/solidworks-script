@@ -20,6 +20,7 @@ ORTHOGRAPHIC_VIEW_AXES = {
     "Top": ((1, 0, 0), (0, 0, 1), (0, -1, 0)),
     "Bottom": ((1, 0, 0), (0, 0, -1), (0, 1, 0)),
 }
+_CANONICAL_BASES_BY_NORMAL = {basis[2]: basis for basis in ORTHOGRAPHIC_VIEW_AXES.values()}
 
 
 def arrange(dims, bounds):
@@ -105,19 +106,25 @@ def axis_vectors(matrix):
 def measurement_roll_degrees(view_name, matrix):
     """Camera roll needed to align a face-on view with global axes.
 
-    Only the camera is rolled; already aligned or oblique views return zero.
-    The result is in degrees for IModelView.RollBy.
+    The view name is deliberately ignored: after the user rotates a model,
+    SolidWorks may map a named view onto any global normal. Only the camera is
+    rolled; already aligned or oblique views return zero. Result is in degrees
+    (convert to radians for IModelView.RollBy).
     """
-    target = ORTHOGRAPHIC_VIEW_AXES.get(view_name)
-    if target is None or not matrix or len(matrix) < 9:
+    if not matrix or len(matrix) < 9:
         return 0.0
     right = [float(matrix[i]) for i in (0, 1, 2)]
     up = [float(matrix[i]) for i in (3, 4, 5)]
     normal = [float(matrix[i]) for i in (6, 7, 8)]
-    if (max(abs(v) for v in normal) < 1 - 1e-8 or
-            sum(abs(v) > 1e-8 for v in normal) != 1):
+    rounded_normal = tuple(0 if abs(v) < 1e-8 else int(round(v)) for v in normal)
+    # RollBy leaves tiny numerical residue (about 6e-8) in nominally zero
+    # components even though the view is exactly face-on.
+    if any(abs(abs(a) - abs(b)) > 1e-5 for a, b in zip(normal, rounded_normal)):
         return 0.0
-    if sum(a*b for a, b in zip(normal, target[2])) < 1 - 1e-8:
+    target = _CANONICAL_BASES_BY_NORMAL.get(rounded_normal)
+    # SolidWorks RollBy rotates about the document's Z line of sight reliably.
+    # Leave side views (normals along X/Y) in their native named orientation.
+    if target is None or rounded_normal not in ((0, 0, 1), (0, 0, -1)):
         return 0.0
     wanted_right = target[0]
     x = sum(a*b for a, b in zip(right, wanted_right))
@@ -235,8 +242,10 @@ def dimension_views(matrices, available):
             vector = matrix[column:9:3]
             k = max(range(3), key=lambda i: abs(vector[i]))
             axis = "XYZ"[k]
-            if (axis not in used and abs(abs(vector[k])-1) < 1e-8
-                    and all(abs(vector[i]) < 1e-8 for i in range(3) if i != k)):
+            # RollBy leaves sub-microradian-style float residue in otherwise
+            # exact orthogonal matrices.
+            if (axis not in used and abs(abs(vector[k])-1) < 1e-5
+                    and all(abs(vector[i]) < 1e-5 for i in range(3) if i != k)):
                 marks.setdefault(key, {})[direction] = axis
                 used.add(axis)
     return marks
