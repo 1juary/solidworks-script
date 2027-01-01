@@ -92,19 +92,20 @@ def axis_vectors(matrix):
             for name, (dx, dy, length) in axis_projections(matrix).items()}
 
 
-def is_rear_oblique(matrix):
-    """Whether the user's view is already a rear oblique projection.
+def is_oblique_view(matrix):
+    """Whether all three world axes are visibly projected in the user's view.
 
-    Roll is intentionally unrestricted: orbiting SolidWorks can tilt all three
-    projected axes, while the camera remains behind the model. Projected
-    lengths are invariant under that roll; the depth column's sign identifies
-    the rear side. Requiring three visible projections excludes flat views.
+    Roll, pitch and the camera's side are unrestricted. Any such view can be
+    preserved as the user's original picture; its Orientation3 rows project
+    X, Y and Z directly, including their on-screen tilt and shortening.
     """
     projections = axis_projections(matrix)
-    if len(projections) != 3 or min(length for _, _, length in projections.values()) < .08:
-        return False
-    depth = sum(matrix[i] for i in (2, 5, 8))
-    return depth < -.25
+    return (len(projections) == 3 and
+            min(length for _, _, length in projections.values()) >= .08)
+
+
+# Backward-compatible name used by earlier snapshots and integrations.
+is_rear_oblique = is_oblique_view
 
 
 def _tinted(color, strength):
@@ -131,6 +132,7 @@ def triad(canvas, matrix, cx, cy, scale, font):
         return
     longest = max(length for _, _, length in axes.values())
     draw = ImageDraw.Draw(canvas)
+    labels = []
     for name, (dx, dy, length) in axes.items():
         color = AXIS[name]
         # SolidWorks shortens a foreshortened axis. Preserve that cue instead
@@ -147,7 +149,31 @@ def triad(canvas, matrix, cx, cy, scale, font):
             return (cx + scale*(length*ux-offset*uy), cy + scale*(length*uy+offset*ux))
         draw.line([(cx, cy), point(43)], color, max(2, round(3*scale)))
         draw.polygon([point(51), point(38, 5), point(38, -5)], fill=color)
-        draw.text(point(66), name, anchor="mm", font=font, fill=color)
+        labels.append((name, color, ratio, ux, uy))
+    # Tilted projections can bring two letters together (for example X and Z
+    # on the left). Keep the shortest total displacement that separates all
+    # label boxes; arrows themselves never move.
+    def label_at(item, distance):
+        name, color, ratio, ux, uy = item
+        center = (cx + scale*(distance*ratio*ux), cy + scale*(distance*ratio*uy))
+        return center, draw.textbbox(center, name, font=font, anchor="mm")
+
+    def overlaps(a, b):
+        return not (a[2] < b[0] or b[2] < a[0] or a[3] < b[1] or b[3] < a[1])
+
+    candidates = (66, 78, 90, 102)
+    best = None
+    for distances in product(candidates, repeat=len(labels)):
+        boxes = [label_at(item, distance)[1] for item, distance in zip(labels, distances)]
+        if any(overlaps(boxes[i], boxes[j]) for i in range(len(boxes)) for j in range(i + 1, len(boxes))):
+            continue
+        score = (sum(distance - candidates[0] for distance in distances), distances)
+        if best is None or score < best[0]:
+            best = score, distances
+    distances = best[1] if best else (candidates[0],) * len(labels)
+    for item, distance in zip(labels, distances):
+        center, _ = label_at(item, distance)
+        draw.text(center, item[0], anchor="mm", font=font, fill=item[1])
     draw.ellipse((cx-4*scale, cy-4*scale, cx+4*scale, cy+4*scale), fill=INK)
 
 

@@ -3863,7 +3863,7 @@ def extract_model_data(source=None, note="", fast=False, strict=False, batch=Fal
                 raise RuntimeError("无法备份活动视图")
             import sw_board
             original_matrix = list(orientation.ArrayData)
-            original_is_rear = sw_board.is_rear_oblique(original_matrix)
+            original_is_oblique = sw_board.is_oblique_view(original_matrix)
             restore.callback(swModel.GraphicsRedraw2)
             restore.callback(setattr, view_obj, "Translation3", translation)
             restore.callback(setattr, view_obj, "Scale2", scale)
@@ -3960,7 +3960,7 @@ def extract_model_data(source=None, note="", fast=False, strict=False, batch=Fal
         original_path = os.path.normpath(os.path.join(output_dir, "temp_view_original.png"))
         temp_files.append(original_path)
         original_captured = False
-        if original_is_rear:
+        if original_is_oblique:
             # The user's rear oblique view is already the orientation shown by
             # SolidWorks' native triad. Keep that authentic image and pose
             # instead of replacing it with a steeper synthetic reverse ISO.
@@ -4077,7 +4077,7 @@ def extract_model_data(source=None, note="", fast=False, strict=False, batch=Fal
         panel_specs = [(v["name"], v["label"]) for v in views]
         panel_specs.insert(4, ("schematic", "简化特征包络与尺寸"))
         if original_captured:
-            panel_specs.append(("Original", "后轴测图 · 运行前原视角"))
+            panel_specs.append(("Original", "轴测图 · 运行前原视角"))
         else:
             panel_specs.append(("BackISO", "后等轴测图"))
         metadata["rear_view_source"] = "original_user_view" if original_captured else "synthesized_back_iso"
@@ -4156,7 +4156,7 @@ def extract_model_data(source=None, note="", fast=False, strict=False, batch=Fal
                     ("Right", "05_Right_右视图_原始截图.png"),
                     ("Bottom", "06_Bottom_底视图_原始截图.png"),
                     ("ISO", "07_ISO_前等轴测图_原始截图.png"),
-                    (("Original", "08_Original_运行前原视角_原始截图.png") if original_captured else
+                    (("Original", "08_Original_运行前轴测视角_原始截图.png") if original_captured else
                      ("BackISO", "08_BackISO_后等轴测图_原始截图.png")),
                 ]
                 for view_name, archive_filename in raw_view_archive:
@@ -4185,7 +4185,7 @@ def extract_model_data(source=None, note="", fast=False, strict=False, batch=Fal
                     "Panel_06_右视图_叠加包络.png",
                     "Panel_07_前等轴测图_叠加包络.png",
                     "Panel_08_底视图_叠加包络.png",
-                    ("Panel_09_后轴测图_运行前原视角.png" if original_captured else
+                    ("Panel_09_轴测图_运行前原视角.png" if original_captured else
                      "Panel_09_后等轴测图_叠加包络.png"),
                 ]
                 for panel, archive_filename in zip(panels, processed_panel_names):
